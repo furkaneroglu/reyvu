@@ -13,6 +13,7 @@ public sealed class Library : IDisposable
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
         CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, position INTEGER DEFAULT 0, watched INTEGER DEFAULT 0, favorite INTEGER DEFAULT 0, duration INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """;
         cmd.ExecuteNonQuery();
         EnsureDurationColumn();
@@ -77,6 +78,23 @@ public sealed class Library : IDisposable
         var list = new List<string>();
         while (rows.Read()) list.Add(rows.GetString(0));
         return list;
+    }
+
+    public string? GetSetting(string key)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT value FROM settings WHERE key=$k";
+        cmd.Parameters.AddWithValue("$k", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public void SetSetting(string key, string value)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "INSERT INTO settings(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v";
+        cmd.Parameters.AddWithValue("$k", key);
+        cmd.Parameters.AddWithValue("$v", value);
+        cmd.ExecuteNonQuery();
     }
 
     public static string Normalize(string s)

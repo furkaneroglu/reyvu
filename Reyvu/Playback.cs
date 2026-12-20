@@ -125,7 +125,7 @@ public partial class MainWindow
             player.EncounteredError += (_, _) =>
             {
                 var sid = Volatile.Read(ref playbackSessionId);
-                Dispatcher.BeginInvoke(() => OnPlayerFailureEvent(sid, "Yayın hatası"));
+                Dispatcher.BeginInvoke(() => OnPlayerFailureEvent(sid, Strings.Get("reconnect.error")));
             };
             player.EndReached += (_, _) =>
             {
@@ -190,7 +190,7 @@ public partial class MainWindow
             UpdateNowPlayingSubtitle();
             vm.Status = isReconnectAttempt
                 ? reconnect.FormatStatus(nowUtc)
-                : (m.Kind == Kind.Live ? "Bağlanıyor…" : "Yükleniyor…");
+                : (m.Kind == Kind.Live ? Strings.Get("player.connecting") : Strings.Get("player.loading"));
             PauseButton.Content = "Ⅱ";
             bool isLive = m.Kind == Kind.Live;
             Timeline.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
@@ -239,12 +239,12 @@ public partial class MainWindow
             if (isReconnectAttempt && m.Kind == Kind.Live && !userPaused)
             {
                 current = m;
-                ScheduleLiveReconnect("Bağlantı kurulamadı");
+                ScheduleLiveReconnect(Strings.Get("reconnect.failed"));
                 return;
             }
             StopVideo();
             if (Environment.GetEnvironmentVariable("REYVU_TEST") == null)
-                MessageBox.Show(this, "Oynatıcı başlatılamadı. Kaynağı ve LibVLC dosyalarını kontrol et.", "Reyvu");
+                MessageBox.Show(this, Strings.Get("player.init_failed_msg"), "Reyvu");
         }
     }
 
@@ -258,7 +258,7 @@ public partial class MainWindow
             {
                 var line = $"{EpgGuide.FormatRange(nn.Now)}  ·  {nn.Now.Title}";
                 if (nn.Next is not null)
-                    line += $"   ·   Sıradaki: {EpgGuide.FormatTime(nn.Next.StartUtc)} {nn.Next.Title}";
+                    line += $"   ·   {Strings.Format("live.next_short", EpgGuide.FormatTime(nn.Next.StartUtc), nn.Next.Title)}";
                 vm.NowPlayingSub = line;
                 return;
             }
@@ -281,7 +281,7 @@ public partial class MainWindow
         }
         else
         {
-            vm.Status = "Yayın açılamadı. Kaynağı kontrol et.";
+            vm.Status = Strings.Get("player.open_failed");
             RetryBtn.Visibility = Visibility.Visible;
             timer.Stop();
         }
@@ -294,7 +294,7 @@ public partial class MainWindow
             return;
         if (current.Kind == Kind.Live && !userPaused)
         {
-            ScheduleLiveReconnect("Bağlantı koptu");
+            ScheduleLiveReconnect(Strings.Get("reconnect.disconnected"));
         }
         else if (current.Kind != Kind.Live)
         {
@@ -307,7 +307,7 @@ public partial class MainWindow
         if (current == null) return;
         ended = true;
         db.Record(current.Id, 0, Math.Max(0, player?.Length ?? 0));
-        vm.Status = "Yayın sona erdi.";
+        vm.Status = Strings.Get("player.ended");
         PauseButton.Content = "↻";
         RetryBtn.Visibility = Visibility.Collapsed;
         timer.Stop();
@@ -404,7 +404,7 @@ public partial class MainWindow
 
         if (state == VLCState.Error)
         {
-            OnPlayerFailureEvent(playbackSessionId, "Yayın hatası");
+            OnPlayerFailureEvent(playbackSessionId, Strings.Get("reconnect.error"));
             return;
         }
         if (state == VLCState.Ended)
@@ -416,7 +416,7 @@ public partial class MainWindow
         {
             PauseButton.Content = "▶";
             if (current.Kind == Kind.Live)
-                vm.Status = "Duraklatıldı";
+                vm.Status = Strings.Get("player.paused");
             return;
         }
 
@@ -426,7 +426,7 @@ public partial class MainWindow
             {
                 if (reconnect.ShouldTriggerFreeze(nowUtc, isPlayingOrBuffering: true))
                 {
-                    ScheduleLiveReconnect("Bağlantı zaman aşımı");
+                    ScheduleLiveReconnect(Strings.Get("reconnect.timeout"));
                     return;
                 }
                 if (reconnect.Phase == ReconnectPhase.Reconnecting)
@@ -451,7 +451,7 @@ public partial class MainWindow
             reconnect.ReportProgress(pos, progressCounter, nowUtc);
             if (reconnect.ShouldTriggerFreeze(nowUtc, isPlayingOrBuffering: true))
             {
-                ScheduleLiveReconnect("Yayın dondu");
+                ScheduleLiveReconnect(Strings.Get("reconnect.frozen"));
                 return;
             }
             if (reconnect.Phase == ReconnectPhase.Idle)
@@ -467,7 +467,7 @@ public partial class MainWindow
         moving = false;
         PauseButton.Content = "Ⅱ";
         vm.Status = current.Kind == Kind.Live
-            ? "Yayında"
+            ? Strings.Get("player.playing_live")
             : $"{TimeSpan.FromMilliseconds(pos):hh\\:mm\\:ss}   /   {TimeSpan.FromMilliseconds(Math.Max(0, len)):hh\\:mm\\:ss}";
     }
 
@@ -475,7 +475,7 @@ public partial class MainWindow
     {
         CloseTrackPopups();
         audioTracks = [];
-        subtitleTracks = [new TrackChoice(-1, "Kapalı", IsDisabled: true)];
+        subtitleTracks = [new TrackChoice(-1, Strings.Get("player.off"), IsDisabled: true)];
         lastTrackSignature = "";
 
         updatingTrackLists = true;
@@ -485,12 +485,12 @@ public partial class MainWindow
         SubtitleTrackList.SelectedIndex = 0;
         updatingTrackLists = false;
 
-        AudioTrackBtn.Content = "Ses";
+        AudioTrackBtn.Content = Strings.Get("player.audio");
         AudioTrackBtn.IsEnabled = false;
-        AudioTrackBtn.ToolTip = "Ses izi bulunamadı";
-        SubtitleTrackBtn.Content = "Altyazı";
+        AudioTrackBtn.ToolTip = Strings.Get("player.audio_none_tip");
+        SubtitleTrackBtn.Content = Strings.Get("player.subtitle");
         SubtitleTrackBtn.IsEnabled = false;
-        SubtitleTrackBtn.ToolTip = "Altyazı izi yok";
+        SubtitleTrackBtn.ToolTip = Strings.Get("player.subtitle_none_tip");
     }
 
     internal void RefreshTracks(bool force = false)
@@ -565,14 +565,14 @@ public partial class MainWindow
 
         AudioTrackBtn.IsEnabled = audioTracks.Count > 0;
         var activeAudioLabel = audioTracks.FirstOrDefault(t => t.Id == curAudio)?.Label;
-        AudioTrackBtn.Content = audioTracks.Count > 1 ? $"Ses ({audioTracks.Count})" : "Ses";
-        AudioTrackBtn.ToolTip = activeAudioLabel != null ? $"Ses izi: {activeAudioLabel}" : "Ses izi seç";
+        AudioTrackBtn.Content = audioTracks.Count > 1 ? Strings.Format("player.audio_count", audioTracks.Count) : Strings.Get("player.audio");
+        AudioTrackBtn.ToolTip = activeAudioLabel != null ? Strings.Format("player.audio_active_tip", activeAudioLabel) : Strings.Get("player.audio_tip");
 
         int realSubCount = subtitleTracks.Count(t => !t.IsDisabled);
         SubtitleTrackBtn.IsEnabled = realSubCount > 0;
-        var activeSubLabel = subtitleTracks.FirstOrDefault(t => t.Id == curSub)?.Label ?? "Kapalı";
-        SubtitleTrackBtn.Content = realSubCount > 0 && curSub >= 0 ? "Altyazı ●" : "Altyazı";
-        SubtitleTrackBtn.ToolTip = realSubCount > 0 ? $"Altyazı: {activeSubLabel}" : "Altyazı izi yok";
+        var activeSubLabel = subtitleTracks.FirstOrDefault(t => t.Id == curSub)?.Label ?? Strings.Get("player.off");
+        SubtitleTrackBtn.Content = realSubCount > 0 && curSub >= 0 ? Strings.Get("player.subtitle_active") : Strings.Get("player.subtitle");
+        SubtitleTrackBtn.ToolTip = realSubCount > 0 ? Strings.Format("player.subtitle_active_tip", activeSubLabel) : Strings.Get("player.subtitle_none_tip");
     }
 
     void AudioTrackBtnClick(object s, RoutedEventArgs e)
@@ -829,7 +829,7 @@ public partial class MainWindow
         if (current == null) return;
         string targetId = current.SeriesId.Length > 0 ? current.SeriesId : current.Id;
         bool saved = db.Ids(true).Contains(targetId);
-        PlayerFavBtn.Content = saved ? "✓   Listemde" : "＋   Listem";
+        PlayerFavBtn.Content = saved ? Strings.Get("common.list_short_saved") : Strings.Get("common.list_short");
     }
 
     void FullClick(object s, RoutedEventArgs e) => Fullscreen();
@@ -919,7 +919,7 @@ public partial class MainWindow
             Grid.SetColumnSpan(Playback, 2);
             Playback.Margin = new Thickness(0);
             Playback.Background = Brushes.Black;
-            Full.Content = "Pencere";
+            Full.Content = Strings.Get("player.windowed");
 
             if (WindowState == WindowState.Maximized)
                 WindowState = WindowState.Normal;
@@ -974,7 +974,7 @@ public partial class MainWindow
             Grid.SetColumn(Playback, 1);
             Grid.SetColumnSpan(Playback, 1);
             Playback.Background = Paint("#0E1013");
-            Full.Content = "⛶   Tam ekran";
+            Full.Content = Strings.Get("player.fullscreen");
             ApplyFullscreenChromeVisibility();
         }
     }

@@ -11,16 +11,22 @@
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-BDF574?style=flat-square&labelColor=15171A" /></a>
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows%20x64-EDC58E?style=flat-square&labelColor=15171A" />
   <img alt="Runtime: .NET 10" src="https://img.shields.io/badge/.NET-10.0-A8ACB4?style=flat-square&labelColor=15171A" />
-  <img alt="Version: v0.4.0" src="https://img.shields.io/badge/Version-v0.4.0-BDF574?style=flat-square&labelColor=15171A" />
+  <img alt="Version: v0.5.0" src="https://img.shields.io/badge/Version-v0.5.0-BDF574?style=flat-square&labelColor=15171A" />
+  <img alt="Languages: 5" src="https://img.shields.io/badge/Languages-TR%20%7C%20EN%20%7C%20DE%20%7C%20ES%20%7C%20FR-EDC58E?style=flat-square&labelColor=15171A" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/furkaneroglu/reyvu/releases/latest"><strong>⬇ Download Windows Installer (.exe) &amp; Portable ZIP</strong></a>
 </p>
 
 ---
 
-> **Türkçe özet:** Reyvu, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Güncel sürüm **v0.4.0**. Detaylı Türkçe kullanım ve geliştirme rehberleri: [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v0.4.0 Raporu](docs/Reyvu-Neon-0.4.md) · [Devir Notları](docs/DEVIR.md).
+> **Türkçe özet:** Reyvu, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Güncel sürüm **v0.5.0** (**TR / EN / DE / ES / FR** çoklu dil, Windows Setup kurulum dosyası). [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases/latest) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v0.5.0 Raporu](docs/Reyvu-Neon-0.5.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
 
 ## Features
 
 - **100% Native Windows UI:** Built with WPF/XAML (`net10.0-windows`, `win-x64`) — no Electron, WebView, or browser wrapper.
+- **5 Languages (Live Switcher):** Turkish, English, German, Spanish, and French — auto-detects Windows UI language on first launch and saves your choice in SQLite.
 - **Sources:** Local & remote **M3U / M3U8** playlists and **Xtream Codes** (`live`, `vod`, `series`, episodes) with streaming JSON parsing and gzip/deflate support.
 - **XMLTV EPG:** Local (`.xml`, `.xmltv`, `.gz`, `.xml.gz`) and HTTP(S) feeds with auto-discovery (`x-tvg-url`, `url-tvg`, Xtream `xmltv.php`), background XXE-safe streaming XML parsing, channel-key filtering for 50+ MB guides, Now/Next info, and 24h schedule panel.
 - **Scale & Responsiveness:** Virtualized channel list with lazy cached async logo loading, pre-indexed Turkish-aware search (`İ`/`I`/`ı`, diacritic-insensitive), and fast `MediaPlayer` reuse across channel switches.
@@ -58,8 +64,13 @@ dotnet test Reyvu.Tests -c Release
 dotnet build Reyvu -c Release
 
 # Publish self-contained win-x64 package
-dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v0.4
+dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v0.5
+
+# Build Inno Setup installer (requires Inno Setup 6)
+iscc installer\Reyvu.iss
 ```
+
+See [docs/ROADMAP-V2-MOBIL.md](docs/ROADMAP-V2-MOBIL.md) for the Android & iOS v2.0 architecture comparison.
 
 An isolated Debug WPF end-to-end smoke test suite (`Reyvu/Smoke.cs`) runs only when `REYVU_TEST` is set to a temporary directory. See [docs/GELISTIRME.md](docs/GELISTIRME.md) for full instructions.
 

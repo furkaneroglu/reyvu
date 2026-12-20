@@ -23,16 +23,20 @@
           <StackPanel Name="Nav"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
+          <DockPanel Margin="10,0,4,8">
+            <TextBlock DockPanel.Dock="Left" Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#A8ACB4" VerticalAlignment="Center" Margin="2,0,8,0"/>
+            <ComboBox Name="LanguagePicker" Height="30" FontSize="12" SelectionChanged="LanguageChanged"/>
+          </DockPanel>
           <Button Name="ShortcutsBtn" Click="ShortcutsClick" Background="Transparent" Foreground="#B4B8C2"
                   HorizontalContentAlignment="Left" Padding="12,10" Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE765;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"/>
-              <TextBlock Text="   Kısayollar" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock Name="ShortcutsLabel" Text="   Kısayollar" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
           <Border Height="1" Background="#18FFFFFF" Margin="8,0,8,12"/>
           <TextBlock Name="SourceStatus" Text="Örnek katalog" FontSize="12" Foreground="#A8ACB4" Margin="10,0,0,10" TextTrimming="CharacterEllipsis"/>
-          <Button Content="＋   Kaynak ekle" Click="SourceClick" Style="{StaticResource Primary}"/>
+          <Button Name="AddSourceBtn" Content="＋   Kaynak ekle" Click="SourceClick" Style="{StaticResource Primary}"/>
         </StackPanel>
         <Border/>
       </DockPanel>
@@ -156,7 +160,7 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
             <Button Name="PlayerFavBtn" Content="☆   Listem" Click="PlayerFavClick" Padding="12,7" Margin="0,0,8,0"/>
-            <Button Click="StopClick" Content="✕   Kapat" Padding="12,7"/>
+            <Button Name="ClosePlayerBtn" Click="StopClick" Content="✕   Kapat" Padding="12,7"/>
           </StackPanel>
           <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
             <TextBlock Text="{Binding NowPlaying}" FontWeight="Bold" FontSize="19" TextTrimming="CharacterEllipsis"/>
@@ -184,7 +188,7 @@
                 <Border MinWidth="210" MaxWidth="320" MaxHeight="280" Margin="0,0,0,6"
                         Background="#171A1F" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="9" Padding="6">
                   <StackPanel>
-                    <TextBlock Text="Ses izi" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
+                    <TextBlock Name="AudioPopupTitle" Text="Ses izi" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
                     <ListBox Name="AudioTrackList" DisplayMemberPath="Label" SelectionChanged="AudioTrackSelected" MaxHeight="220"/>
                   </StackPanel>
                 </Border>
@@ -197,7 +201,7 @@
                 <Border MinWidth="210" MaxWidth="320" MaxHeight="280" Margin="0,0,0,6"
                         Background="#171A1F" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="9" Padding="6">
                   <StackPanel>
-                    <TextBlock Text="Altyazı" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
+                    <TextBlock Name="SubtitlePopupTitle" Text="Altyazı" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
                     <ListBox Name="SubtitleTrackList" DisplayMemberPath="Label" SelectionChanged="SubtitleTrackSelected" MaxHeight="220"/>
                   </StackPanel>
                 </Border>
@@ -214,7 +218,7 @@
                 <Border Name="LiveBadge" Background="#911E30" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" Visibility="Collapsed" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal">
                     <Ellipse Width="6" Height="6" Fill="White" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="CANLI" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Name="LiveBadgeText" Text="CANLI" FontSize="11" FontWeight="Bold" Foreground="White"/>
                   </StackPanel>
                 </Border>
                 <TextBlock Text="{Binding Status}" Foreground="#D4D7DF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

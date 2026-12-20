@@ -42,19 +42,19 @@ public partial class MainWindow
     void ShortcutsClick(object s, RoutedEventArgs e)
     {
         var panel = new StackPanel { Margin = new(24, 20, 24, 22) };
-        var title = Text("Klavye kısayolları", 22, Brushes.White, bold: true);
+        var title = Text(Strings.Get("shortcuts.title"), 22, Brushes.White, bold: true);
         title.Margin = new(0, 0, 0, 14);
         panel.Children.Add(title);
 
         (string Action, string Keys)[] shortcuts =
         [
-            ("Arama", "Ctrl K   /"),
-            ("Oynat veya duraklat", "Boşluk"),
-            ("Gerçek tam ekran", "F"),
-            ("Sesi aç veya kapat", "M"),
-            ("Film ve dizide 10 saniye atla", "←   →"),
-            ("Canlı TV kanal değiştir", "↑   ↓"),
-            ("Tam ekrandan çık / Geri dön", "Esc")
+            (Strings.Get("shortcuts.search"), "Ctrl K   /"),
+            (Strings.Get("shortcuts.play_pause"), Strings.Get("shortcuts.space_key")),
+            (Strings.Get("shortcuts.fullscreen"), "F"),
+            (Strings.Get("shortcuts.mute"), "M"),
+            (Strings.Get("shortcuts.seek"), "←   →"),
+            (Strings.Get("shortcuts.switch_channel"), "↑   ↓"),
+            (Strings.Get("shortcuts.back"), "Esc")
         ];
 
         foreach (var (action, keys) in shortcuts)
@@ -79,7 +79,7 @@ public partial class MainWindow
             panel.Children.Add(row);
         }
 
-        var dlg = Dialog("Reyvu · Klavye kısayolları", panel, width: 470, height: 420);
+        var dlg = Dialog(Strings.Get("shortcuts.win_title"), panel, width: 470, height: 420);
         dlg.KeyDown += (_, ke) => { if (ke.Key == System.Windows.Input.Key.Escape) dlg.Close(); };
         dlg.ShowDialog();
     }
@@ -102,7 +102,7 @@ public partial class MainWindow
         root.Children.Add(cover);
 
         var body = new StackPanel { Margin = new(24, -22, 24, 24) };
-        body.Children.Add(Text(m.Kind switch { Kind.Series => "DİZİ", Kind.Movie => "FİLM", _ => "CANLI TV" }, 11.5, Lime, bold: true));
+        body.Children.Add(Text(m.Kind switch { Kind.Series => Strings.Get("common.series_label"), Kind.Movie => Strings.Get("common.movie_label"), _ => Strings.Get("common.live_label") }, 11.5, Lime, bold: true));
         var heading = Text(m.Title, 28, Brushes.White, bold: true);
         heading.Margin = new(0, 4, 0, 6);
         body.Children.Add(heading);
@@ -124,7 +124,7 @@ public partial class MainWindow
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 18, 0, 0) };
         bool hasProgress = ProgressRatio(m) > 0;
-        actions.Children.Add(Btn(demo ? "＋   Kaynak ekle" : (hasProgress ? "▶   Devam et" : "▶   İzle"), () =>
+        actions.Children.Add(Btn(demo ? Strings.Get("rail.add_source") : (hasProgress ? Strings.Get("common.resume") : Strings.Get("common.watch")), () =>
         {
             win.Close();
             if (demo) SourceClick(this, new());
@@ -133,10 +133,10 @@ public partial class MainWindow
         }, "Primary"));
 
         Button? favBtn = null;
-        favBtn = Btn(db.Ids(true).Contains(m.Id) ? "✓   Listemde" : "＋   Listeme ekle", () =>
+        favBtn = Btn(db.Ids(true).Contains(m.Id) ? Strings.Get("common.in_list") : Strings.Get("common.add_list"), () =>
         {
             db.Toggle(m.Id);
-            favBtn!.Content = db.Ids(true).Contains(m.Id) ? "✓   Listemde" : "＋   Listeme ekle";
+            favBtn!.Content = db.Ids(true).Contains(m.Id) ? Strings.Get("common.in_list") : Strings.Get("common.add_list");
             if (tab == 4) Redraw();
         }, "Outline");
         favBtn.Margin = new(10, 0, 0, 0);
@@ -154,7 +154,7 @@ public partial class MainWindow
                     Width = 150,
                     HorizontalAlignment = HorizontalAlignment.Left,
                     Margin = new(0, 20, 0, 10),
-                    ItemsSource = Enumerable.Range(1, seasonsCount).Select(n => $"{n}. Sezon").ToList(),
+                    ItemsSource = Enumerable.Range(1, seasonsCount).Select(n => Strings.Format("details.demo_season_fmt", n)).ToList(),
                     SelectedIndex = 0
                 };
                 var epList = new StackPanel();
@@ -166,10 +166,10 @@ public partial class MainWindow
                     {
                         bool resumeEp = dp.Season == seasonNum && dp.Episode == ep;
                         var dock = new DockPanel();
-                        var right = Text(resumeEp ? "Devam et" : "50 dk", 12, resumeEp ? Lime : Dim);
+                        var right = Text(resumeEp ? Strings.Get("common.resume_short") : "50 min", 12, resumeEp ? Lime : Dim);
                         DockPanel.SetDock(right, Dock.Right);
                         dock.Children.Add(right);
-                        dock.Children.Add(Text($"▶   {ep}. Bölüm", 13.5, Brushes.White, bold: true));
+                        dock.Children.Add(Text(Strings.Format("details.demo_episode_fmt", ep), 13.5, Brushes.White, bold: true));
                         var rowBtn = Btn(dock, () => { win.Close(); SourceClick(this, new()); });
                         rowBtn.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                         rowBtn.Background = Paint("#1D2027");
@@ -184,7 +184,7 @@ public partial class MainWindow
             }
             else if (m.Url.Contains("action=get_series_info"))
             {
-                var statusText = Text("Bölümler yükleniyor…", 13, Dim);
+                var statusText = Text(Strings.Get("details.episodes_loading"), 13, Dim);
                 statusText.Margin = new(0, 18, 0, 8);
                 body.Children.Add(statusText);
 
@@ -199,7 +199,7 @@ public partial class MainWindow
                         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                         var list = await Playlist.EpisodesAsync(m, cancel.Token);
                         if (stamp != version || !win.IsVisible) return;
-                        if (list.Count == 0) { statusText.Text = "Bu dizi için bölüm bulunamadı."; return; }
+                        if (list.Count == 0) { statusText.Text = Strings.Get("details.episodes_none"); return; }
                         statusText.Visibility = Visibility.Collapsed;
 
                         var seasons = new ComboBox
@@ -209,7 +209,7 @@ public partial class MainWindow
                             HorizontalAlignment = HorizontalAlignment.Left,
                             Margin = new(0, 18, 0, 10),
                             ItemsSource = list.Select(x => x.Season).Distinct().ToList(),
-                            ItemStringFormat = "Sezon {0}"
+                            ItemStringFormat = Strings.Get("details.season_fmt")
                         };
                         var rows = new ListBox { DisplayMemberPath = "Title", MaxHeight = 240, Margin = new(0, 0, 0, 10) };
                         void SelectEp()
@@ -221,7 +221,7 @@ public partial class MainWindow
                                 Start(ep);
                             }
                         }
-                        var playEp = Btn("▶   Seçili bölümü izle", SelectEp, "Primary");
+                        var playEp = Btn(Strings.Get("details.play_episode"), SelectEp, "Primary");
                         playEp.HorizontalAlignment = HorizontalAlignment.Left;
                         seasons.SelectionChanged += (_, _) =>
                         {
@@ -245,7 +245,7 @@ public partial class MainWindow
                     catch
                     {
                         if (stamp == version && win.IsVisible)
-                            statusText.Text = "Bölüm listesi alınamadı.";
+                            statusText.Text = Strings.Get("details.episodes_failed");
                     }
                 };
             }
@@ -266,36 +266,36 @@ public partial class MainWindow
         var user = new TextBox();
         var password = new PasswordBox { Padding = new(9), Background = Paint("#181B20"), Foreground = Brushes.White, BorderBrush = Paint("#2AFFFFFF"), BorderThickness = new(1) };
         var epgAddress = new TextBox();
-        var remember = new CheckBox { Content = "Kaynağı ve EPG ayarını bu Windows hesabında hatırla (DPAPI)", Foreground = Dim, Margin = new(0, 14, 0, 14) };
-        var dialog = Dialog("Reyvu · Kaynak ekle", scroll, width: 540, height: 615);
+        var remember = new CheckBox { Content = Strings.Get("source.remember"), Foreground = Dim, Margin = new(0, 14, 0, 14) };
+        var dialog = Dialog(Strings.Get("source.win_title"), scroll, width: 540, height: 615);
         void Label(string text) { var label = Text(text, 13, Dim); label.Margin = new(0, 10, 0, 5); form.Children.Add(label); }
 
-        Label("M3U dosyası, liste bağlantısı veya Xtream sunucu adresi");
+        Label(Strings.Get("source.addr_label"));
         form.Children.Add(address);
-        var pick = Btn("M3U dosyası seç", () =>
+        var pick = Btn(Strings.Get("source.pick_m3u"), () =>
         {
-            var file = new OpenFileDialog { Filter = "Oynatma listesi|*.m3u;*.m3u8" };
+            var file = new OpenFileDialog { Filter = Strings.Get("source.m3u_filter") };
             if (file.ShowDialog(dialog) == true) { address.Text = file.FileName; user.Clear(); password.Clear(); }
         });
         pick.Margin = new(0, 8, 0, 0);
         form.Children.Add(pick);
 
-        Label("Kullanıcı adı · yalnızca Xtream");
+        Label(Strings.Get("source.user_label"));
         form.Children.Add(user);
-        Label("Parola · yalnızca Xtream");
+        Label(Strings.Get("source.pass_label"));
         form.Children.Add(password);
 
-        Label("XMLTV EPG dosyası veya HTTP(S) URL · isteğe bağlı (.xml, .gz)");
+        Label(Strings.Get("source.epg_label"));
         form.Children.Add(epgAddress);
         var epgPickRow = new DockPanel { Margin = new(0, 8, 0, 0) };
-        var pickEpg = Btn("EPG dosyası seç", () =>
+        var pickEpg = Btn(Strings.Get("source.pick_epg"), () =>
         {
-            var file = new OpenFileDialog { Filter = "XMLTV EPG|*.xml;*.xmltv;*.gz;*.xml.gz|Tüm dosyalar|*.*" };
+            var file = new OpenFileDialog { Filter = Strings.Get("source.epg_filter") };
             if (file.ShowDialog(dialog) == true) epgAddress.Text = file.FileName;
         });
         DockPanel.SetDock(pickEpg, Dock.Left);
         epgPickRow.Children.Add(pickEpg);
-        var epgNote = Text("M3U x-tvg-url ve Xtream xmltv.php otomatik algılanır", 11.5, Paint("#8F94A0"));
+        var epgNote = Text(Strings.Get("source.epg_note"), 11.5, Paint("#8F94A0"));
         epgNote.VerticalAlignment = VerticalAlignment.Center;
         epgNote.Margin = new(10, 0, 0, 0);
         epgPickRow.Children.Add(epgNote);
@@ -304,10 +304,10 @@ public partial class MainWindow
         form.Children.Add(remember);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(Btn("Kaynağı aç", () => { if (!string.IsNullOrWhiteSpace(address.Text)) dialog.DialogResult = true; }, "Primary"));
-        var clear = Btn("Kaynağı unut ve örneklere dön", () =>
+        row.Children.Add(Btn(Strings.Get("source.open_btn"), () => { if (!string.IsNullOrWhiteSpace(address.Text)) dialog.DialogResult = true; }, "Primary"));
+        var clear = Btn(Strings.Get("source.forget_btn"), () =>
         {
-            try { File.Delete(Config); } catch { MessageBox.Show(dialog, "Kayıt silinemedi."); return; }
+            try { File.Delete(Config); } catch { MessageBox.Show(dialog, Strings.Get("source.forget_failed")); return; }
             dialog.Close();
             StopVideo();
             ResetEpg();
@@ -315,14 +315,14 @@ public partial class MainWindow
             RebuildSearchIndex();
             episodes.Clear();
             demo = true;
-            SourceStatus.Text = "Örnek katalog";
+            SourceStatus.Text = Strings.Get("rail.demo_catalog");
             Go(0);
         });
         clear.Margin = new(10, 0, 0, 0);
         row.Children.Add(clear);
         form.Children.Add(row);
 
-        var sample = Btn("Yerel test listesini aç", () =>
+        var sample = Btn(Strings.Get("source.sample_btn"), () =>
         {
             address.Text = System.IO.Path.Combine(AppContext.BaseDirectory, "Example", "Test.m3u");
             user.Clear();
@@ -353,14 +353,14 @@ public partial class MainWindow
             if (stored is null || string.IsNullOrWhiteSpace(stored.Location)) return;
             await LoadSource(stored with { EpgLocation = stored.EpgLocation ?? "" }, true);
         }
-        catch { SourceStatus.Text = "Kaynağı yeniden ekle"; }
+        catch { SourceStatus.Text = Strings.Get("rail.source_readd"); }
     }
 
     async Task LoadSource(Source config, bool persist, bool update = true)
     {
         load = new(TimeSpan.FromSeconds(75));
         var ct = load.Token;
-        SourceStatus.Text = "Yükleniyor · iptal için tıkla";
+        SourceStatus.Text = Strings.Get("rail.loading_cancel");
         try
         {
             var result = await Task.Run(() =>
@@ -377,9 +377,9 @@ public partial class MainWindow
             RebuildSearchIndex();
             demo = false;
             episodes.Clear();
-            cinemaState[2] = ("Tümü", "featured", 0, 0);
-            cinemaState[3] = ("Tümü", "featured", 0, 0);
-            SourceStatus.Text = $"{items.Count:N0} içerik";
+            cinemaState[2] = (Catalog.AllGroupToken, "featured", 0, 0);
+            cinemaState[3] = (Catalog.AllGroupToken, "featured", 0, 0);
+            SourceStatus.Text = Strings.Format("rail.items_count", items.Count);
 
             activeSourceOrigin = TryResolveOrigin(config.Location);
             var epgSources = new List<string>();
@@ -397,11 +397,11 @@ public partial class MainWindow
             else
                 UpdateEpgIndicators();
         }
-        catch (OperationCanceledException) { SourceStatus.Text = "Yükleme durduruldu"; }
+        catch (OperationCanceledException) { SourceStatus.Text = Strings.Get("rail.load_stopped"); }
         catch
         {
-            SourceStatus.Text = "Kaynak açılamadı";
-            MessageBox.Show(this, "Liste boş veya bağlantı kurulamadı. Adresi ve giriş bilgilerini kontrol et.", "Reyvu");
+            SourceStatus.Text = Strings.Get("rail.source_failed");
+            MessageBox.Show(this, Strings.Get("source.load_error_msg"), "Reyvu");
         }
         finally { load.Dispose(); load = null; }
     }
@@ -449,7 +449,7 @@ public partial class MainWindow
 
         epgLoading = true;
         epgErrorText = null;
-        epgStatusText = "Yayın rehberi yükleniyor…";
+        epgStatusText = Strings.Get("live.epg_loading");
         UpdateEpgIndicators();
 
         try
@@ -464,17 +464,17 @@ public partial class MainWindow
             {
                 epgGuide = res.Guide;
                 epgErrorText = res.ErrorMessage;
-                epgStatusText = $"Rehber güncel · {res.Guide.ChannelCount:N0} kanal";
+                epgStatusText = Strings.Format("live.epg_updated", res.Guide.ChannelCount);
             }
             else if (res.SourcesLoaded > 0)
             {
                 epgGuide = res.Guide;
                 epgErrorText = null;
-                epgStatusText = "Rehberde güncel program bulunamadı";
+                epgStatusText = Strings.Get("live.epg_no_current");
             }
             else
             {
-                epgErrorText = res.ErrorMessage ?? "Yayın rehberi alınamadı.";
+                epgErrorText = res.ErrorMessage ?? Strings.Get("live.epg_fetch_failed");
                 epgStatusText = epgErrorText;
             }
         }
@@ -482,13 +482,13 @@ public partial class MainWindow
         {
             if (stamp != epgVersion) return;
             epgLoading = false;
-            epgStatusText = "Rehber yenileme iptal edildi";
+            epgStatusText = Strings.Get("live.epg_cancelled");
         }
         catch
         {
             if (stamp != epgVersion) return;
             epgLoading = false;
-            epgErrorText = "Yayın rehberi okunamadı.";
+            epgErrorText = Strings.Get("live.epg_read_failed");
             epgStatusText = epgErrorText;
         }
 
@@ -532,21 +532,21 @@ public partial class MainWindow
     async Task PromptManualEpgAsync()
     {
         var form = new StackPanel { Margin = new(24, 18, 24, 22) };
-        var title = Text("XMLTV yayın rehberi ekle", 20, Brushes.White, bold: true);
+        var title = Text(Strings.Get("epg_dlg.title"), 20, Brushes.White, bold: true);
         title.Margin = new(0, 0, 0, 10);
         form.Children.Add(title);
 
-        var lbl = Text("XMLTV dosyası (.xml, .xmltv, .gz) veya HTTP(S) URL", 13, Dim);
+        var lbl = Text(Strings.Get("epg_dlg.label"), 13, Dim);
         lbl.Margin = new(0, 4, 0, 6);
         form.Children.Add(lbl);
 
         var epgInput = new TextBox { Text = activeEpgSources.FirstOrDefault() ?? "" };
         form.Children.Add(epgInput);
 
-        var dialog = Dialog("Reyvu · Yayın rehberi", form, width: 500, height: 270);
-        var pick = Btn("EPG dosyası seç", () =>
+        var dialog = Dialog(Strings.Get("epg_dlg.win_title"), form, width: 500, height: 270);
+        var pick = Btn(Strings.Get("source.pick_epg"), () =>
         {
-            var file = new OpenFileDialog { Filter = "XMLTV EPG|*.xml;*.xmltv;*.gz;*.xml.gz|Tüm dosyalar|*.*" };
+            var file = new OpenFileDialog { Filter = Strings.Get("source.epg_filter") };
             if (file.ShowDialog(dialog) == true) epgInput.Text = file.FileName;
         });
         pick.HorizontalAlignment = HorizontalAlignment.Left;
@@ -554,8 +554,8 @@ public partial class MainWindow
         form.Children.Add(pick);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        actions.Children.Add(Btn("Rehberi yükle", () => { if (!string.IsNullOrWhiteSpace(epgInput.Text)) dialog.DialogResult = true; }, "Primary"));
-        var cancel = Btn("Vazgeç", () => dialog.Close());
+        actions.Children.Add(Btn(Strings.Get("epg_dlg.load_btn"), () => { if (!string.IsNullOrWhiteSpace(epgInput.Text)) dialog.DialogResult = true; }, "Primary"));
+        var cancel = Btn(Strings.Get("common.cancel"), () => dialog.Close());
         cancel.Margin = new(10, 0, 0, 0);
         actions.Children.Add(cancel);
         form.Children.Add(actions);

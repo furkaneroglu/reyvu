@@ -684,6 +684,32 @@ public partial class MainWindow
             var filter10kMs = swUi.ElapsedMilliseconds;
             Check(Rows.Items.Count == 1 && filter10kMs < 1000, $"10k Turkish search filtered cleanly ({Rows.Items.Count} row, {filter10kMs}ms)");
 
+            // === 14. v0.5 Live 5-Language UI Switching ===
+            ApplyLanguage("en", persist: false);
+            UpdateLayout();
+            Check(vm.Heading == "Live TV" && ShortcutsLabel.Text.Trim() == "Shortcuts" && AudioTrackBtn.Content?.ToString() == "Audio" && SubtitleTrackBtn.Content?.ToString() == "Subtitles",
+                $"switched UI to English (heading={vm.Heading}, shortcuts={ShortcutsLabel.Text.Trim()})");
+
+            ApplyLanguage("de", persist: false);
+            UpdateLayout();
+            Check(vm.Heading == "Live-TV" && ShortcutsLabel.Text.Trim() == "Tastenkürzel",
+                $"switched UI to German (heading={vm.Heading}, shortcuts={ShortcutsLabel.Text.Trim()})");
+
+            ApplyLanguage("es", persist: false);
+            UpdateLayout();
+            Check(vm.Heading == "TV en vivo" && ShortcutsLabel.Text.Trim() == "Atajos",
+                $"switched UI to Spanish (heading={vm.Heading}, shortcuts={ShortcutsLabel.Text.Trim()})");
+
+            ApplyLanguage("fr", persist: false);
+            UpdateLayout();
+            Check(vm.Heading == "TV en direct" && ShortcutsLabel.Text.Trim() == "Raccourcis",
+                $"switched UI to French (heading={vm.Heading}, shortcuts={ShortcutsLabel.Text.Trim()})");
+
+            ApplyLanguage("tr", persist: false);
+            UpdateLayout();
+            Check(vm.Heading == "Canlı TV" && ShortcutsLabel.Text.Trim() == "Kısayollar",
+                $"restored UI to Turkish (heading={vm.Heading}, shortcuts={ShortcutsLabel.Text.Trim()})");
+
             Log(failures == 0 ? "PASS" : $"FAILURES={failures}");
         }
         catch (Exception ex)

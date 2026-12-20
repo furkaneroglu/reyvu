@@ -56,25 +56,32 @@ public sealed class CatalogSearchIndex
 
 public static class Catalog
 {
-    static readonly CompareInfo Turkish = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
+    public const string AllGroupToken = "__ALL__";
+
+    public static bool IsAllGroup(string? group) =>
+        string.IsNullOrWhiteSpace(group)
+        || group == AllGroupToken
+        || group == "Tümü"
+        || string.Equals(group, Strings.Get("common.all"), StringComparison.OrdinalIgnoreCase);
 
     public static List<Media> FilterAndSort(IEnumerable<Media> source, string? group, string? sortOrder)
     {
-        var query = string.IsNullOrWhiteSpace(group) || group == "Tümü"
+        var query = IsAllGroup(group)
             ? source
             : source.Where(m => string.Equals(m.Group, group, StringComparison.OrdinalIgnoreCase));
 
         var list = query.ToList();
+        var cmpInfo = Strings.CurrentCulture.CompareInfo;
         switch (sortOrder)
         {
             case "title":
-                list.Sort((a, b) => Turkish.Compare(a.Title, b.Title, CompareOptions.IgnoreCase));
+                list.Sort((a, b) => cmpInfo.Compare(a.Title, b.Title, CompareOptions.IgnoreCase));
                 break;
             case "newest":
                 list.Sort((a, b) =>
                 {
                     int cmp = b.Year.CompareTo(a.Year);
-                    return cmp != 0 ? cmp : Turkish.Compare(a.Title, b.Title, CompareOptions.IgnoreCase);
+                    return cmp != 0 ? cmp : cmpInfo.Compare(a.Title, b.Title, CompareOptions.IgnoreCase);
                 });
                 break;
         }
@@ -88,7 +95,7 @@ public static class Catalog
         Func<Media, string?>? extraText = null,
         CatalogSearchIndex? index = null)
     {
-        bool filterGroup = !string.IsNullOrWhiteSpace(category) && category != "Tümü";
+        bool filterGroup = !IsAllGroup(category);
         var norm = Library.Normalize((query ?? "").Trim());
         if (norm.Length == 0)
         {

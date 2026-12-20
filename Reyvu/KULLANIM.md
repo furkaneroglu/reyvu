@@ -1,4 +1,4 @@
-# Reyvu 0.4 — Kullanım ve Geliştirici Notları
+# Reyvu 0.5 — Kullanım ve Geliştirici Notları
 
 Reyvu, **.NET 10** (`net10.0-windows`, `win-x64`, WPF) ve LibVLCSharp tabanlı native Windows IPTV oynatıcısıdır.
 
@@ -20,7 +20,9 @@ Reyvu, **.NET 10** (`net10.0-windows`, `win-x64`, WPF) ve LibVLCSharp tabanlı n
 - **Kaynağı hatırla:** İsteğe bağlı olarak kaynak ve EPG adresi Windows DPAPI (`CurrentUser`) ile şifrelenerek mevcut Windows hesabı için saklanır.
 - **Kaynağı unut ve örneklere dön:** Kayıtlı kaynak ve EPG ayarını kaldırır, örnek kataloğa döner.
 
-### Oynatıcı ve Performans Özellikleri (v0.4)
+### Oynatıcı, Dil ve Performans Özellikleri (v0.5)
+
+- **5 Dilli Arayüz:** Türkçe, İngilizce, Almanca, İspanyolca ve Fransızca. İlk açılışta Windows dili otomatik algılanır; sol menü altındaki dil seçiciden anlık değiştirilebilir ve SQLite içinde saklanır.
 
 - **Büyük Katalog ve EPG Desteği:** 10.000+ kanallı listelerde sanallaştırılmış liste, gecikmeli/önbellekli logo yükleme, ön-indekslenmiş Türkçe arama ve 50+ MB XMLTV dosyalarında yalnızca listedeki kanalları tutan akışlı ayrıştırma.
 - **Hızlı ve Sızıntısız Kanal Geçişi:** Normal kanal geçişlerinde tek `MediaPlayer` örneği yeniden kullanılır; donmuş/yeniden bağlanan oturumlar ise arayüzü kilitlemeden sıralı arka plan kuyruğunda temizlenir.

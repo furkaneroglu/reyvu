@@ -164,18 +164,23 @@ public sealed class LiveReconnectController
         if (Phase == ReconnectPhase.Exhausted || Attempt >= MaxAttempts)
             Attempt = 0;
         Attempt = Math.Min(MaxAttempts, Attempt + 1);
-        LastReason = "Elle yeniden deneme";
+        LastReason = Strings.Get("reconnect.manual");
         MarkAttemptStarted(nowUtc);
     }
 
     public string FormatStatus(DateTime nowUtc) => Phase switch
     {
         ReconnectPhase.WaitingRetry =>
-            $"{(string.IsNullOrWhiteSpace(LastReason) ? "Bağlantı koptu" : LastReason)} · {Math.Max(1, (int)Math.Ceiling((NextRetryAtUtc - nowUtc).TotalSeconds))} sn sonra yeniden bağlanılıyor ({Attempt}/{MaxAttempts})",
+            Strings.Format(
+                "reconnect.waiting",
+                string.IsNullOrWhiteSpace(LastReason) ? Strings.Get("reconnect.disconnected") : LastReason,
+                Math.Max(1, (int)Math.Ceiling((NextRetryAtUtc - nowUtc).TotalSeconds)),
+                Attempt,
+                MaxAttempts),
         ReconnectPhase.Reconnecting =>
-            $"Yeniden bağlanılıyor ({Attempt}/{MaxAttempts})…",
+            Strings.Format("reconnect.reconnecting", Attempt, MaxAttempts),
         ReconnectPhase.Exhausted =>
-            $"Bağlantı kurulamadı ({MaxAttempts}/{MaxAttempts}). Yeniden dene ile elle başlat.",
+            Strings.Format("reconnect.exhausted", MaxAttempts),
         _ => ""
     };
 }

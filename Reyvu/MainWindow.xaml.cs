@@ -1,4 +1,5 @@
 global using System.IO;
+using System.Globalization;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
@@ -177,7 +178,9 @@ public partial class MainWindow : Window
     readonly ShellModel vm = new();
     readonly Library db;
     readonly List<Button> menu = [];
-    readonly string[] names = ["Ana sayfa", "Canlı TV", "Filmler", "Diziler", "Listem", "İzleme geçmişi"];
+    readonly List<TextBlock> menuLabels = [];
+    static readonly string[] NavKeys = ["nav.home", "nav.live", "nav.movies", "nav.series", "nav.list", "nav.history"];
+    static string TabName(int i) => Strings.Get(NavKeys[Math.Clamp(i, 0, NavKeys.Length - 1)]);
     readonly string folder = Environment.GetEnvironmentVariable("REYVU_TEST") is string testDir
         ? System.IO.Path.Combine(testDir, "AppData")
         : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Reyvu");
@@ -191,12 +194,12 @@ public partial class MainWindow : Window
     readonly DispatcherTimer epgUiTimer = new() { Interval = TimeSpan.FromSeconds(60) };
     readonly Dictionary<int, (string Genre, string Sort, int Slide, int Page)> cinemaState = new()
     {
-        [2] = ("Tümü", "featured", 0, 0),
-        [3] = ("Tümü", "featured", 1, 0)
+        [2] = (Catalog.AllGroupToken, "featured", 0, 0),
+        [3] = (Catalog.AllGroupToken, "featured", 1, 0)
     };
     int tab, slide, version;
-    bool demo = true, reset;
-    string activeChannelGroup = "Tümü";
+    bool demo = true, reset, updatingLanguage;
+    string activeChannelGroup = Catalog.AllGroupToken;
     string? pendingChannelId;
     static readonly Dictionary<string, Brush> BrushCache = new(StringComparer.OrdinalIgnoreCase);
     static readonly Brush Lime = Paint("#BDF574"), Gold = Paint("#EDC58E"), Dim = Paint("#A8ACB5"), SurfaceCard = Paint("#1B1E22");
@@ -234,8 +237,18 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(folder);
         db = new(Environment.GetEnvironmentVariable("REYVU_TEST") == null ? System.IO.Path.Combine(folder, "reyvu.db") : ":memory:");
 
+        if (Environment.GetEnvironmentVariable("REYVU_TEST") == null)
+        {
+            var savedLang = db.GetSetting("language");
+            Strings.SetLanguage(savedLang ?? Strings.ResolveSystemLanguage());
+        }
+        else
+        {
+            Strings.SetLanguage("tr");
+        }
+
         string[] glyphs = ["\uE80F", "\uE7F4", "\uE8B2", "\uE714", "\uE734", "\uE81C"];
-        for (int i = 0; i < names.Length; i++)
+        for (int i = 0; i < NavKeys.Length; i++)
         {
             if (i == 4)
                 Nav.Children.Add(new Border { Height = 1, Background = Paint("#1CFFFFFF"), Margin = new(10, 14, 10, 14) });
@@ -245,7 +258,9 @@ public partial class MainWindow : Window
             glyph.FontFamily = new("Segoe MDL2 Assets");
             glyph.VerticalAlignment = VerticalAlignment.Center;
             label.Children.Add(glyph);
-            label.Children.Add(Text("   " + names[i], 14, bold: true));
+            var navText = Text("   " + TabName(i), 14, bold: true);
+            menuLabels.Add(navText);
+            label.Children.Add(navText);
             var b = Btn(label, () => Go(n));
             b.HorizontalContentAlignment = HorizontalAlignment.Left;
             b.Padding = new(12, 11, 8, 11);
@@ -253,6 +268,12 @@ public partial class MainWindow : Window
             menu.Add(b);
             Nav.Children.Add(b);
         }
+
+        updatingLanguage = true;
+        LanguagePicker.ItemsSource = Strings.Supported;
+        LanguagePicker.SelectedItem = Strings.Supported.FirstOrDefault(l => l.Code == Strings.CurrentLanguage) ?? Strings.Supported[0];
+        updatingLanguage = false;
+        ApplyLocalization();
 
         debounce.Tick += (_, _) => { debounce.Stop(); Redraw(); };
         channelSearchDebounce.Tick += (_, _) => { channelSearchDebounce.Stop(); ApplyGroup(); };
@@ -358,12 +379,77 @@ public partial class MainWindow : Window
         return string.Concat(words.Take(2).Select(w => char.ToUpperInvariant(w[0])));
     }
 
+    void LanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingLanguage || LanguagePicker.SelectedItem is not LanguageOption opt) return;
+        ApplyLanguage(opt.Code, persist: Environment.GetEnvironmentVariable("REYVU_TEST") == null);
+    }
+
+    internal void ApplyLanguage(string code, bool persist = true)
+    {
+        Strings.SetLanguage(code);
+        if (persist) db.SetSetting("language", Strings.CurrentLanguage);
+
+        updatingLanguage = true;
+        LanguagePicker.SelectedItem = Strings.Supported.FirstOrDefault(l => l.Code == Strings.CurrentLanguage) ?? Strings.Supported[0];
+        updatingLanguage = false;
+
+        ApplyLocalization();
+        UpdateSourceStatusText();
+        UpdateEpgIndicators();
+        UpdateNowPlayingSubtitle();
+        UpdatePlayerFavButton();
+        if (current != null)
+            RefreshTracks(force: true);
+        else
+            ResetTracksUi();
+        if (reconnect.Phase != ReconnectPhase.Idle)
+            vm.Status = reconnect.FormatStatus(DateTime.UtcNow);
+        if (IsLoaded) Redraw();
+    }
+
+    void ApplyLocalization()
+    {
+        for (int i = 0; i < menuLabels.Count; i++)
+            menuLabels[i].Text = "   " + TabName(i);
+
+        ShortcutsLabel.Text = "   " + Strings.Get("rail.shortcuts");
+        AddSourceBtn.Content = Strings.Get("rail.add_source");
+        Hint.Text = Strings.Get("search.placeholder");
+        ChannelSearchHint.Text = Strings.Get("browse.channel_search_hint");
+        EpgRefreshBtn.ToolTip = Strings.Get("browse.epg_refresh_tip");
+        ClosePlayerBtn.Content = Strings.Get("common.close");
+        AudioPopupTitle.Text = Strings.Get("player.audio_title");
+        SubtitlePopupTitle.Text = Strings.Get("player.subtitle_title");
+        LiveBadgeText.Text = Strings.Get("common.live_badge");
+        Back10Btn.ToolTip = Strings.Get("player.seek_back_tip");
+        Fwd10Btn.ToolTip = Strings.Get("player.seek_fwd_tip");
+        MuteBtn.ToolTip = Strings.Get("player.mute_tip");
+        Sound.ToolTip = Strings.Get("player.volume_tip");
+        Full.Content = full ? Strings.Get("player.windowed") : Strings.Get("player.fullscreen");
+        Full.ToolTip = Strings.Get("player.fullscreen_tip");
+        RetryBtn.Content = Strings.Get("player.retry");
+        LanguagePicker.ToolTip = Strings.Get("rail.language");
+        vm.Heading = Search.Text.Trim().Length > 0 ? Strings.Get("search.heading") : TabName(tab);
+        UpdateSourceStatusText();
+    }
+
+    void UpdateSourceStatusText()
+    {
+        if (load != null)
+            SourceStatus.Text = Strings.Get("rail.loading_cancel");
+        else if (demo)
+            SourceStatus.Text = Strings.Get("rail.demo_catalog");
+        else
+            SourceStatus.Text = Strings.Format("rail.items_count", items.Count);
+    }
+
     void Go(int target, string? selectId = null)
     {
         StopVideo();
         tab = target;
         slide = 0;
-        activeChannelGroup = "Tümü";
+        activeChannelGroup = Catalog.AllGroupToken;
         pendingChannelId = selectId;
         reset = true;
         Search.Clear();
@@ -432,14 +518,14 @@ public partial class MainWindow : Window
         if (pos > 0 && dur > pos)
         {
             int leftMin = Math.Max(1, (int)Math.Ceiling((dur - pos) / 60000.0));
-            return m.Episode > 0 ? $"S{m.Season} B{m.Episode} · {leftMin} dk kaldı" : $"{leftMin} dk kaldı";
+            return m.Episode > 0 ? $"S{m.Season} B{m.Episode} · {Strings.Format("common.min_left", leftMin)}" : Strings.Format("common.min_left", leftMin);
         }
         if (pos > 0)
-            return $"{TimeSpan.FromMilliseconds(pos):hh\\:mm\\:ss} izlendi";
+            return Strings.Format("common.watched_suffix", $"{TimeSpan.FromMilliseconds(pos):hh\\:mm\\:ss}");
         if (demo && Demo.DemoProgress.TryGetValue(m.Id, out var dp) && m.DurationSeconds > 0)
         {
             int leftMin = Math.Max(1, (int)Math.Ceiling((m.DurationSeconds - dp.PosSec) / 60.0));
-            return dp.Season > 0 ? $"S{dp.Season} B{dp.Episode} · {leftMin} dk kaldı" : $"{leftMin} dk kaldı";
+            return dp.Season > 0 ? $"S{dp.Season} B{dp.Episode} · {Strings.Format("common.min_left", leftMin)}" : Strings.Format("common.min_left", leftMin);
         }
         return m.Caption;
     }
@@ -451,7 +537,7 @@ public partial class MainWindow : Window
         ContentStack.Children.Clear();
         var q = Library.Normalize(Search.Text.Trim());
         bool isSearch = q.Length > 0;
-        vm.Heading = isSearch ? "Arama" : names[tab];
+        vm.Heading = isSearch ? Strings.Get("search.heading") : TabName(tab);
 
         subset = isSearch
             ? items.Where(x => searchIndex.Matches(x, q)).ToList()
@@ -473,10 +559,10 @@ public partial class MainWindow : Window
         {
             ContentStack.Children.Add(EmptyState(
                 isSearch ? "\uE721" : tab == 4 ? "\uE734" : tab == 5 ? "\uE81C" : "\uE8B2",
-                isSearch ? "Aramana uygun sonuç bulunamadı." :
-                tab == 4 ? "Listen henüz boş" :
-                tab == 5 ? "Henüz izlediğin içerik yok" : "Bu kaynakta içerik bulunamadı.",
-                !isSearch && tab is 4 or 5 ? ("Filmlere göz at  →", () => Go(2)) : null));
+                isSearch ? Strings.Get("empty.search") :
+                tab == 4 ? Strings.Get("empty.list") :
+                tab == 5 ? Strings.Get("empty.history") : Strings.Get("empty.source"),
+                !isSearch && tab is 4 or 5 ? (Strings.Get("empty.browse_movies"), () => Go(2)) : null));
             return;
         }
 
@@ -491,7 +577,7 @@ public partial class MainWindow : Window
         else if (tab == 5)
         {
             int cols = Math.Clamp((int)(ActualWidth - 260) / 260, 2, 4);
-            Shelf("İzleme geçmişi", subset, 5, cols, all: true, hideHeader: true);
+            Shelf(TabName(5), subset, 5, cols, all: true, hideHeader: true);
         }
         else
         {
@@ -522,11 +608,11 @@ public partial class MainWindow : Window
         if (history.Count == 0 && demo)
             history = new[] { "m1", "s2", "s1", "m3" }.Select(id => items.FirstOrDefault(x => x.Id == id)).OfType<Media>().ToList();
         if (history.Count > 0)
-            Shelf("İzlemeye devam et", history, 5, Math.Clamp((int)(ActualWidth - 260) / 245, 2, 4));
+            Shelf(Strings.Get("home.continue_watching"), history, 5, Math.Clamp((int)(ActualWidth - 260) / 245, 2, 4));
 
         int posterCols = Math.Clamp((int)(ActualWidth - 260) / 132, 4, 8);
-        Shelf("Filmler", items.Where(x => x.Kind == Kind.Movie), 2, posterCols);
-        Shelf("Diziler", items.Where(x => x.Kind == Kind.Series), 3, posterCols);
+        Shelf(TabName(2), items.Where(x => x.Kind == Kind.Movie), 2, posterCols);
+        Shelf(TabName(3), items.Where(x => x.Kind == Kind.Series), 3, posterCols);
     }
 
     void DrawCinema()
@@ -538,8 +624,9 @@ public partial class MainWindow : Window
             ContentStack.Children.Add(CinemaHero(slides, idx));
 
         var filtered = Catalog.FilterAndSort(subset, st.Genre, st.Sort);
-        var genres = new[] { "Tüm türler" }.Concat(subset.Select(x => x.Group).Where(g => !string.IsNullOrWhiteSpace(g)).Distinct().Order()).ToList();
-        string selectedGenre = st.Genre == "Tümü" || !genres.Contains(st.Genre) ? "Tüm türler" : st.Genre;
+        var allGenresLabel = Strings.Get("common.all_genres");
+        var genres = new[] { allGenresLabel }.Concat(subset.Select(x => x.Group).Where(g => !string.IsNullOrWhiteSpace(g)).Distinct().Order(Strings.CurrentCulture.CompareInfo.GetStringComparer(CompareOptions.IgnoreCase))).ToList();
+        string selectedGenre = Catalog.IsAllGroup(st.Genre) || !genres.Contains(st.Genre) ? allGenresLabel : st.Genre;
 
         var toolbar = new DockPanel { Margin = new(0, 24, 0, 14) };
 
@@ -552,13 +639,18 @@ public partial class MainWindow : Window
             if (genreBox.SelectedItem is string g)
             {
                 var cur = cinemaState[tab];
-                cinemaState[tab] = (g == "Tüm türler" ? "Tümü" : g, cur.Sort, cur.Slide, 0);
+                cinemaState[tab] = (g == allGenresLabel ? Catalog.AllGroupToken : g, cur.Sort, cur.Slide, 0);
                 Redraw();
             }
         };
         filters.Children.Add(genreBox);
 
-        var sortOptions = new (string Key, string Label)[] { ("featured", "Önerilen"), ("newest", "En yeni"), ("title", "Ada göre") };
+        var sortOptions = new (string Key, string Label)[]
+        {
+            ("featured", Strings.Get("cinema.sort_featured")),
+            ("newest", Strings.Get("cinema.sort_newest")),
+            ("title", Strings.Get("cinema.sort_title"))
+        };
         var sortBox = new ComboBox
         {
             Width = 136,
@@ -578,10 +670,10 @@ public partial class MainWindow : Window
         toolbar.Children.Add(filters);
 
         var headingRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var titleBlock = Text(tab == 2 ? "Tüm filmler" : "Tüm diziler", 26, Paint("#F7F0E9"), bold: false);
+        var titleBlock = Text(tab == 2 ? Strings.Get("cinema.all_movies") : Strings.Get("cinema.all_series"), 26, Paint("#F7F0E9"), bold: false);
         titleBlock.FontFamily = new("Georgia");
         headingRow.Children.Add(titleBlock);
-        var countText = Text($"{filtered.Count:N0} içerik", 12, Paint("#B5ABB1"));
+        var countText = Text(Strings.Format("common.items_count", filtered.Count), 12, Paint("#B5ABB1"));
         countText.VerticalAlignment = VerticalAlignment.Bottom;
         countText.Margin = new(12, 0, 0, 4);
         headingRow.Children.Add(countText);
@@ -591,7 +683,7 @@ public partial class MainWindow : Window
 
         if (filtered.Count == 0)
         {
-            ContentStack.Children.Add(Text("Bu filtreye uygun içerik bulunamadı.", 15, Dim));
+            ContentStack.Children.Add(Text(Strings.Get("cinema.no_filter_match"), 15, Dim));
             return;
         }
         DrawCollectionPage(filtered, st.Page, goldAccent: true, hideHeader: true);
@@ -602,7 +694,7 @@ public partial class MainWindow : Window
         int cols = Math.Clamp((int)(ActualWidth - 260) / 132, 4, 8);
         int limit = cols * 5;
         if (start >= source.Count) start = 0;
-        Shelf(names[tab], source.Skip(start).Take(limit), tab, cols, all: true, goldAccent: goldAccent, hideHeader: hideHeader);
+        Shelf(TabName(tab), source.Skip(start).Take(limit), tab, cols, all: true, goldAccent: goldAccent, hideHeader: hideHeader);
 
         if (source.Count > limit)
         {
@@ -624,7 +716,7 @@ public partial class MainWindow : Window
             }
             if (start > 0)
             {
-                var prev = Btn("←  Önceki", () => Jump(Math.Max(0, start - limit)));
+                var prev = Btn(Strings.Get("common.prev"), () => Jump(Math.Max(0, start - limit)));
                 prev.Margin = new(0, 0, 10, 0);
                 arrows.Children.Add(prev);
             }
@@ -634,7 +726,7 @@ public partial class MainWindow : Window
             arrows.Children.Add(pageInfo);
             if (start + limit < source.Count)
             {
-                var next = Btn("Sonraki  →", () => Jump(start + limit));
+                var next = Btn(Strings.Get("common.next"), () => Jump(start + limit));
                 next.Margin = new(10, 0, 0, 0);
                 arrows.Children.Add(next);
             }
@@ -670,7 +762,7 @@ public partial class MainWindow : Window
         if (list.Count == 0) return;
 
         var header = new DockPanel { Margin = new(0, 22, 0, 12) };
-        var link = Btn("Tümü  ›", () => Go(1));
+        var link = Btn(Strings.Get("common.see_all"), () => Go(1));
         link.Foreground = Dim;
         link.Background = Brushes.Transparent;
         link.Padding = new(8, 2, 4, 2);
@@ -679,7 +771,7 @@ public partial class MainWindow : Window
 
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         titleRow.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Paint("#FF625A"), VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 1, 9, 0) });
-        titleRow.Children.Add(Text("Canlı TV", 19, null, bold: true));
+        titleRow.Children.Add(Text(Strings.Get("home.live_tv"), 19, null, bold: true));
         header.Children.Add(titleRow);
         ContentStack.Children.Add(header);
 
@@ -752,7 +844,7 @@ public partial class MainWindow : Window
             var header = new DockPanel { Margin = new(0, 22, 0, 12) };
             if (!all)
             {
-                var link = Btn("Tümü  ›", () => Go(target));
+                var link = Btn(Strings.Get("common.see_all"), () => Go(target));
                 link.Foreground = Dim;
                 link.Background = Brushes.Transparent;
                 link.Padding = new(8, 2, 4, 2);
@@ -798,7 +890,7 @@ public partial class MainWindow : Window
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Top,
                     Margin = new(10),
-                    Child = Text("●  CANLI", 10, Brushes.White, bold: true)
+                    Child = Text(Strings.Get("common.live_dot_badge"), 10, Brushes.White, bold: true)
                 };
                 overlay.Children.Add(badge);
             }
@@ -881,7 +973,7 @@ public partial class MainWindow : Window
         var box = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(36, 0, 36, 0) };
         var eyebrowRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         eyebrowRow.Children.Add(new Border { Width = 22, Height = 2, Background = Lime, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 9, 0) });
-        eyebrowRow.Children.Add(Text(m.Kind switch { Kind.Series => "ÖNE ÇIKAN DİZİ", Kind.Movie => "ÖNE ÇIKAN FİLM", _ => "CANLI TV" }, 11.5, Lime, bold: true));
+        eyebrowRow.Children.Add(Text(m.Kind switch { Kind.Series => Strings.Get("home.featured_series"), Kind.Movie => Strings.Get("home.featured_movie"), _ => Strings.Get("common.live_label") }, 11.5, Lime, bold: true));
         box.Children.Add(eyebrowRow);
 
         var h = Text(m.Title, 46, Brushes.White, bold: true);
@@ -905,9 +997,9 @@ public partial class MainWindow : Window
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 20, 0, 0) };
         bool hasProgress = ProgressRatio(m) > 0;
-        var play = Btn(hasProgress ? "▶   Devam et" : "▶   İzle", () => Open(m), "Primary");
+        var play = Btn(hasProgress ? Strings.Get("common.resume") : Strings.Get("common.watch"), () => Open(m), "Primary");
         actions.Children.Add(play);
-        var detailsBtn = Btn("ⓘ   Ayrıntılar", () => ShowDetails(m), "Outline");
+        var detailsBtn = Btn(Strings.Get("common.details"), () => ShowDetails(m), "Outline");
         detailsBtn.Margin = new(10, 0, 0, 0);
         actions.Children.Add(detailsBtn);
         box.Children.Add(actions);
@@ -981,7 +1073,7 @@ public partial class MainWindow : Window
         var box = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(38, 0, 38, 10) };
         var kicker = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         kicker.Children.Add(new Border { Width = 20, Height = 1.5, Background = Gold, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 9, 0) });
-        kicker.Children.Add(Text(tab == 3 ? "ÖNE ÇIKAN DİZİ" : "ÖNE ÇIKAN FİLM", 11, Gold, bold: true));
+        kicker.Children.Add(Text(tab == 3 ? Strings.Get("home.featured_series") : Strings.Get("home.featured_movie"), 11, Gold, bold: true));
         box.Children.Add(kicker);
 
         var h = Text(m.Title, 46, Paint("#F7F0E9"), bold: false);
@@ -1005,8 +1097,8 @@ public partial class MainWindow : Window
         }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 18, 0, 0) };
-        actions.Children.Add(Btn("▶   İzle", () => Open(m), "GoldPrimary"));
-        var detailsBtn = Btn("ⓘ   Ayrıntılar", () => ShowDetails(m), "Outline");
+        actions.Children.Add(Btn(Strings.Get("common.watch"), () => Open(m), "GoldPrimary"));
+        var detailsBtn = Btn(Strings.Get("common.details"), () => ShowDetails(m), "Outline");
         detailsBtn.Margin = new(10, 0, 0, 0);
         actions.Children.Add(detailsBtn);
         box.Children.Add(actions);
@@ -1046,27 +1138,30 @@ public partial class MainWindow : Window
 
     void SetupBrowse(bool isSearch)
     {
-        BrowseTitle.Text = isSearch ? "Sonuçlar" : "Kanallar";
+        BrowseTitle.Text = isSearch ? Strings.Get("browse.results") : Strings.Get("browse.channels");
         ChannelSearchBox.Visibility = isSearch ? Visibility.Collapsed : Visibility.Visible;
         UpdateEpgIndicators();
 
-        var groups = new[] { "Tümü" }.Concat(subset.Select(x => x.Group).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Order()).ToList();
-        bool useChips = !isSearch && groups.Count is > 1 and <= 8;
+        var allLabel = Strings.Get("common.all");
+        var groupNames = subset.Select(x => x.Group).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Order(Strings.CurrentCulture.CompareInfo.GetStringComparer(CompareOptions.IgnoreCase)).ToList();
+        var tokens = new[] { Catalog.AllGroupToken }.Concat(groupNames).ToList();
+        bool useChips = !isSearch && tokens.Count is > 1 and <= 8;
 
         GroupChips.Visibility = useChips ? Visibility.Visible : Visibility.Collapsed;
-        Groups.Visibility = useChips || groups.Count <= 1 ? Visibility.Collapsed : Visibility.Visible;
+        Groups.Visibility = useChips || tokens.Count <= 1 ? Visibility.Collapsed : Visibility.Visible;
 
-        if (!groups.Contains(activeChannelGroup)) activeChannelGroup = "Tümü";
+        if (!tokens.Contains(activeChannelGroup)) activeChannelGroup = Catalog.AllGroupToken;
 
         if (useChips)
         {
-            RenderGroupChips(groups);
+            RenderGroupChips(tokens, allLabel);
         }
         else
         {
             reset = true;
-            Groups.ItemsSource = groups;
-            Groups.SelectedItem = activeChannelGroup;
+            var displayList = tokens.Select(t => t == Catalog.AllGroupToken ? allLabel : t).ToList();
+            Groups.ItemsSource = displayList;
+            Groups.SelectedItem = activeChannelGroup == Catalog.AllGroupToken ? allLabel : activeChannelGroup;
             if (Groups.SelectedIndex < 0) Groups.SelectedIndex = 0;
             reset = false;
         }
@@ -1074,18 +1169,18 @@ public partial class MainWindow : Window
         ApplyGroup();
     }
 
-    void RenderGroupChips(List<string> groups)
+    void RenderGroupChips(List<string> groups, string allLabel)
     {
         GroupChips.Children.Clear();
         foreach (var g in groups)
         {
             string cat = g;
             bool selected = string.Equals(activeChannelGroup, cat, StringComparison.OrdinalIgnoreCase);
-            var chip = Btn(cat, () =>
+            var chip = Btn(cat == Catalog.AllGroupToken ? allLabel : cat, () =>
             {
                 activeChannelGroup = cat;
                 StopVideo();
-                RenderGroupChips(groups);
+                RenderGroupChips(groups, allLabel);
                 ApplyGroup();
             });
             chip.FontSize = 11.5;
@@ -1102,12 +1197,15 @@ public partial class MainWindow : Window
     {
         channelSearchDebounce.Stop();
         bool isSearch = Search.Text.Trim().Length > 0;
-        string group = Groups.Visibility == Visibility.Visible && Groups.SelectedItem is string s ? s : activeChannelGroup;
+        var allLabel = Strings.Get("common.all");
+        string group = Groups.Visibility == Visibility.Visible && Groups.SelectedItem is string s
+            ? (s == allLabel ? Catalog.AllGroupToken : s)
+            : activeChannelGroup;
         var filtered = isSearch
-            ? (group == "Tümü" ? subset : subset.Where(x => string.Equals(x.Group, group, StringComparison.OrdinalIgnoreCase)).ToList())
+            ? (Catalog.IsAllGroup(group) ? subset : subset.Where(x => string.Equals(x.Group, group, StringComparison.OrdinalIgnoreCase)).ToList())
             : Catalog.FilterChannels(subset, group, ChannelSearch.Text, m => CurrentProgramTitle(m), searchIndex);
 
-        ChannelCount.Text = filtered.Count.ToString("N0");
+        ChannelCount.Text = filtered.Count.ToString("N0", Strings.CurrentCulture);
 
         var nowUtc = DateTimeOffset.UtcNow;
         var rows = new List<ChannelRow>(filtered.Count);
@@ -1119,8 +1217,9 @@ public partial class MainWindow : Window
             var m = filtered[i];
             var (bg, tag, logoUrl) = StationBadgeSpec(m);
             string caption = m.Kind == Kind.Live ? LiveRowSubtitle(m, nowUtc, useEpg) : m.Caption;
+            string kindName = m.Kind == Kind.Live ? Strings.Get("common.live_name") : m.Kind == Kind.Movie ? Strings.Get("common.movie_name") : Strings.Get("common.series_name");
             string sub = isSearch
-                ? $"{(m.Kind == Kind.Live ? "Canlı TV" : m.Kind == Kind.Movie ? "Film" : "Dizi")}{(string.IsNullOrWhiteSpace(caption) ? "" : " · " + caption)}"
+                ? $"{kindName}{(string.IsNullOrWhiteSpace(caption) ? "" : " · " + caption)}"
                 : caption;
             bool isPlaying = curId != null && curId == m.Id;
             var row = new ChannelRow
@@ -1156,7 +1255,7 @@ public partial class MainWindow : Window
         else
         {
             Details.Children.Clear();
-            Details.Children.Add(Text("Aramana uygun kanal bulunamadı.", 15, Dim));
+            Details.Children.Add(Text(Strings.Get("browse.no_channel_match"), 15, Dim));
         }
     }
 
@@ -1195,7 +1294,7 @@ public partial class MainWindow : Window
         if (demo || m.Kind != Kind.Live || !epgGuide.HasData) return "";
         var nn = epgGuide.GetNowNext(m, nowOverride ?? DateTimeOffset.UtcNow);
         if (nn.Now is not null) return $"{EpgGuide.FormatTime(nn.Now.StartUtc)} · {nn.Now.Title}";
-        if (nn.Next is not null) return $"Sıradaki {EpgGuide.FormatTime(nn.Next.StartUtc)} · {nn.Next.Title}";
+        if (nn.Next is not null) return Strings.Format("live.next_row", EpgGuide.FormatTime(nn.Next.StartUtc), nn.Next.Title);
         return "";
     }
 
@@ -1219,8 +1318,9 @@ public partial class MainWindow : Window
         {
             var r = currentRows[i];
             string caption = r.Media.Kind == Kind.Live ? LiveRowSubtitle(r.Media, nowUtc, useEpg) : r.Media.Caption;
+            string kindName = r.Media.Kind == Kind.Live ? Strings.Get("common.live_name") : r.Media.Kind == Kind.Movie ? Strings.Get("common.movie_name") : Strings.Get("common.series_name");
             string sub = isSearch
-                ? $"{(r.Media.Kind == Kind.Live ? "Canlı TV" : r.Media.Kind == Kind.Movie ? "Film" : "Dizi")}{(string.IsNullOrWhiteSpace(caption) ? "" : " · " + caption)}"
+                ? $"{kindName}{(string.IsNullOrWhiteSpace(caption) ? "" : " · " + caption)}"
                 : caption;
             if (!string.Equals(r.Subtitle, sub, StringComparison.Ordinal))
                 r.Subtitle = sub;
@@ -1233,7 +1333,8 @@ public partial class MainWindow : Window
     {
         if (!reset)
         {
-            activeChannelGroup = Groups.SelectedItem as string ?? "Tümü";
+            var allLabel = Strings.Get("common.all");
+            activeChannelGroup = Groups.SelectedItem is string s && s != allLabel ? s : Catalog.AllGroupToken;
             StopVideo();
             ApplyGroup();
         }
@@ -1273,9 +1374,9 @@ public partial class MainWindow : Window
         var head = new DockPanel { Margin = new(0, 0, 0, 18) };
         var rightBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
         DockPanel.SetDock(rightBtns, Dock.Right);
-        rightBtns.Children.Add(Btn(demo ? "＋   Kaynak ekle" : "▶   İzle", () => Open(m), "Primary"));
+        rightBtns.Children.Add(Btn(demo ? Strings.Get("rail.add_source") : Strings.Get("common.watch"), () => Open(m), "Primary"));
         bool isFav = db.Ids(true).Contains(m.Id);
-        var favBtn = Btn(isFav ? "✓   Listemde" : "＋   Listeme ekle", () => { db.Toggle(m.Id); Preview(m); }, "Outline");
+        var favBtn = Btn(isFav ? Strings.Get("common.in_list") : Strings.Get("common.add_list"), () => { db.Toggle(m.Id); Preview(m); }, "Outline");
         favBtn.Margin = new(10, 0, 0, 0);
         rightBtns.Children.Add(favBtn);
         head.Children.Add(rightBtns);
@@ -1286,7 +1387,7 @@ public partial class MainWindow : Window
         var epgNext = nowNext.Next;
 
         var leftHead = new StackPanel();
-        leftHead.Children.Add(Text(epgNow != null || demo ? "ŞİMDİ YAYINDA" : "CANLI KANAL", 11, Paint("#FA7B84"), bold: true));
+        leftHead.Children.Add(Text(epgNow != null || demo ? Strings.Get("live.on_air") : Strings.Get("live.live_channel"), 11, Paint("#FA7B84"), bold: true));
         string mainTitle = epgNow?.Title ?? (!string.IsNullOrWhiteSpace(m.Show) ? m.Show : m.Title);
         var big = Text(mainTitle, 32, Brushes.White, bold: true);
         big.Margin = new(0, 4, 0, 5);
@@ -1307,7 +1408,7 @@ public partial class MainWindow : Window
         }
         if (epgNext != null)
         {
-            var nextLine = Text($"Sıradaki:  {EpgGuide.FormatTime(epgNext.StartUtc)}  ·  {epgNext.Title}", 12.5, Paint("#C8CCD6"), bold: true);
+            var nextLine = Text(Strings.Format("live.next_prefix", EpgGuide.FormatTime(epgNext.StartUtc), epgNext.Title), 12.5, Paint("#C8CCD6"), bold: true);
             nextLine.Margin = new(0, 7, 0, 0);
             leftHead.Children.Add(nextLine);
         }
@@ -1352,7 +1453,7 @@ public partial class MainWindow : Window
         };
         var onAirRow = new StackPanel { Orientation = Orientation.Horizontal };
         onAirRow.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 6, 0) });
-        onAirRow.Children.Add(Text("CANLI", 11, Brushes.White, bold: true));
+        onAirRow.Children.Add(Text(Strings.Get("common.live_badge"), 11, Brushes.White, bold: true));
         onAir.Child = onAirRow;
         DockPanel.SetDock(onAir, Dock.Right);
         topDock.Children.Add(onAir);
@@ -1393,7 +1494,7 @@ public partial class MainWindow : Window
         hd.Child = Text("HD", 10, Brushes.White, bold: true);
         DockPanel.SetDock(hd, Dock.Right);
         bottomDock.Children.Add(hd);
-        bottomDock.Children.Add(Text(demo ? "ÖNİZLEME · CANLI YAYIN İÇİN KAYNAK EKLE" : "OYNATMAK İÇİN TIKLA VEYA ENTER'A BAS", 11, Paint("#D0D3DC"), bold: true));
+        bottomDock.Children.Add(Text(demo ? Strings.Get("live.preview_demo_banner") : Strings.Get("live.preview_play_banner"), 11, Paint("#D0D3DC"), bold: true));
         bottomBar.Child = bottomDock;
         stageGrid.Children.Add(bottomBar);
 
@@ -1403,17 +1504,17 @@ public partial class MainWindow : Window
         if (demo && Demo.UpcomingShows.TryGetValue(m.Group, out var next))
         {
             var guideHead = new DockPanel { Margin = new(0, 22, 0, 12) };
-            var dateTag = Text("Bugün · Örnek program", 12, Paint("#B0B0B8"));
+            var dateTag = Text(Strings.Get("live.today_demo"), 12, Paint("#B0B0B8"));
             DockPanel.SetDock(dateTag, Dock.Right);
             guideHead.Children.Add(dateTag);
-            guideHead.Children.Add(Text("Yayın akışı", 17, Brushes.White, bold: true));
+            guideHead.Children.Add(Text(Strings.Get("live.schedule_title"), 17, Brushes.White, bold: true));
             root.Children.Add(guideHead);
 
             var guideGrid = new Grid();
             for (int i = 0; i < 3; i++) guideGrid.ColumnDefinitions.Add(new());
             (string Time, string? Badge, string Show, bool Current)[] slots =
             [
-                ("20.00", "YAYINDA", mainTitle, true),
+                ("20.00", Strings.Get("live.on_air_tag"), mainTitle, true),
                 ("21.00", null, next.Next1, false),
                 ("22.00", null, next.Next2, false)
             ];
@@ -1453,7 +1554,7 @@ public partial class MainWindow : Window
             var rightTools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(rightTools, Dock.Right);
 
-            string tzLabel = $"Yerel saat ({TimeZoneInfo.Local.BaseUtcOffset.TotalHours:+0;-0;+0})";
+            string tzLabel = Strings.Format("live.local_time", TimeZoneInfo.Local.BaseUtcOffset.TotalHours.ToString("+0;-0;+0"));
             if (!string.IsNullOrWhiteSpace(epgStatusText))
             {
                 var st = Text(epgStatusText, 12, !string.IsNullOrWhiteSpace(epgErrorText) && !epgGuide.HasData ? Paint("#E5989B") : Paint("#B0B0B8"));
@@ -1469,14 +1570,14 @@ public partial class MainWindow : Window
                 rightTools.Children.Add(tzText);
             }
 
-            var refreshBtn = Btn(activeEpgSources.Count > 0 ? "↻  Rehberi yenile" : "＋  EPG ekle", () => RefreshEpgClick(this, new()), "Outline");
+            var refreshBtn = Btn(activeEpgSources.Count > 0 ? Strings.Get("live.refresh_guide") : Strings.Get("live.add_epg"), () => RefreshEpgClick(this, new()), "Outline");
             refreshBtn.Padding = new(10, 5, 10, 5);
             refreshBtn.FontSize = 12;
             refreshBtn.IsEnabled = !epgLoading;
             rightTools.Children.Add(refreshBtn);
 
             guideHead.Children.Add(rightTools);
-            guideHead.Children.Add(Text("Yayın akışı", 17, Brushes.White, bold: true));
+            guideHead.Children.Add(Text(Strings.Get("live.schedule_title"), 17, Brushes.White, bold: true));
             root.Children.Add(guideHead);
 
             if (schedule.Count > 0)
@@ -1499,7 +1600,7 @@ public partial class MainWindow : Window
                     var topRow = new DockPanel { Margin = new(0, 0, 0, 4) };
                     if (isNow)
                     {
-                        var liveTag = Text("YAYINDA", 10, Paint("#FA7B84"), bold: true);
+                        var liveTag = Text(Strings.Get("live.on_air_tag"), 10, Paint("#FA7B84"), bold: true);
                         liveTag.VerticalAlignment = VerticalAlignment.Center;
                         DockPanel.SetDock(liveTag, Dock.Right);
                         topRow.Children.Add(liveTag);
@@ -1529,12 +1630,12 @@ public partial class MainWindow : Window
             else
             {
                 string msg = epgLoading
-                    ? "Yayın rehberi arka planda yükleniyor… Bu sırada canlı yayını izlemeye devam edebilirsin."
+                    ? Strings.Get("live.epg_bg_loading_hint")
                     : !string.IsNullOrWhiteSpace(epgErrorText)
-                        ? $"{epgErrorText} Yayın izleme etkilenmez; yukarıdan yeniden deneyebilirsin."
+                        ? Strings.Format("live.epg_error_hint", epgErrorText)
                         : activeEpgSources.Count > 0
-                            ? "Bu kanal için eşleşen yayın akışı bulunamadı."
-                            : "Yayın akışı için XMLTV EPG dosyası (.xml / .gz) veya URL ekleyebilirsin.";
+                            ? Strings.Get("live.epg_no_match_hint")
+                            : Strings.Get("live.epg_add_hint");
                 var hintBar = new Border
                 {
                     Background = Paint("#191B20"),
@@ -1570,7 +1671,7 @@ public partial class MainWindow : Window
             Background = new LinearGradientBrush(Color.FromArgb(240, 10, 13, 18), Color.FromArgb(25, 10, 13, 18), 0)
         });
         var box = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(32) };
-        box.Children.Add(Text(m.Kind == Kind.Series ? "DİZİ" : "FİLM", 12, Lime, bold: true));
+        box.Children.Add(Text(m.Kind == Kind.Series ? Strings.Get("common.series_label") : Strings.Get("common.movie_label"), 12, Lime, bold: true));
         var h = Text(m.Title, 40, Brushes.White, bold: true);
         h.Margin = new(0, 6, 0, 6);
         box.Children.Add(h);
@@ -1585,11 +1686,11 @@ public partial class MainWindow : Window
             box.Children.Add(desc);
         }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 22, 0, 0) };
-        actions.Children.Add(Btn(m.Kind == Kind.Series && !demo && m.Episode == 0 && m.SeriesId == "" ? "▷   Bölümler" : "▶   İzle", () => Open(m), "Primary"));
-        var detail = Btn("ⓘ   Ayrıntılar", () => ShowDetails(m), "Outline");
+        actions.Children.Add(Btn(m.Kind == Kind.Series && !demo && m.Episode == 0 && m.SeriesId == "" ? Strings.Get("common.episodes") : Strings.Get("common.watch"), () => Open(m), "Primary"));
+        var detail = Btn(Strings.Get("common.details"), () => ShowDetails(m), "Outline");
         detail.Margin = new(10, 0, 0, 0);
         actions.Children.Add(detail);
-        var fav = Btn(db.Ids(true).Contains(m.Id) ? "✓   Listemde" : "＋   Listeme ekle", () => { db.Toggle(m.Id); Preview(m); });
+        var fav = Btn(db.Ids(true).Contains(m.Id) ? Strings.Get("common.in_list") : Strings.Get("common.add_list"), () => { db.Toggle(m.Id); Preview(m); });
         fav.Margin = new(10, 0, 0, 0);
         actions.Children.Add(fav);
         box.Children.Add(actions);

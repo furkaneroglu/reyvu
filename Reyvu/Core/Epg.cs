@@ -340,12 +340,12 @@ public static class Xmltv
             try
             {
                 var uri = ResolveSource(raw, origin)
-                    ?? throw new ArgumentException("Geçersiz EPG adresi veya uzak listeden yerel dosya erişimi engellendi.");
+                    ?? throw new ArgumentException(Strings.Get("epg.err_invalid_source"));
 
                 if (uri.IsFile)
                 {
                     if (!File.Exists(uri.LocalPath))
-                        throw new FileNotFoundException("EPG dosyası bulunamadı.");
+                        throw new FileNotFoundException(Strings.Get("epg.err_not_found"));
                     await using var fs = new FileStream(uri.LocalPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
                     ParseInto(fs, programs, nameMap, referenceNowUtc, retentionPast, retentionFuture, ct, allowedChannelKeys);
                 }
@@ -373,7 +373,7 @@ public static class Xmltv
         }
 
         if (loaded == 0)
-            return new EpgLoadResult(EpgGuide.Empty, 0, failed, lastError ?? "Yayın rehberi alınamadı.");
+            return new EpgLoadResult(EpgGuide.Empty, 0, failed, lastError ?? Strings.Get("live.epg_fetch_failed"));
 
         FinalizePrograms(programs);
         var guide = new EpgGuide(programs, nameMap, DateTimeOffset.UtcNow);
@@ -408,14 +408,14 @@ public static class Xmltv
 
     static string DescribeSafeError(Exception ex) => ex switch
     {
-        XmlException => "XMLTV verisi geçersiz veya desteklenmeyen biçimde.",
-        InvalidDataException => "Sıkıştırılmış EPG verisi okunamadı veya boyut sınırını aştı.",
-        FileNotFoundException => "EPG dosyası bulunamadı.",
-        TimeoutException => "EPG sunucusu zaman aşımına uğradı.",
-        TaskCanceledException => "EPG sunucusu zaman aşımına uğradı.",
-        HttpRequestException => "EPG sunucusuna bağlanılamadı.",
+        XmlException => Strings.Get("epg.err_invalid_xml"),
+        InvalidDataException => Strings.Get("epg.err_gzip_or_size"),
+        FileNotFoundException => Strings.Get("epg.err_not_found"),
+        TimeoutException => Strings.Get("epg.err_timeout"),
+        TaskCanceledException => Strings.Get("epg.err_timeout"),
+        HttpRequestException => Strings.Get("epg.err_connect"),
         ArgumentException a => Playlist.RedactSecrets(a.Message),
-        _ => "Yayın rehberi okunamadı."
+        _ => Strings.Get("epg.err_generic")
     };
 
     static void ParseInto(

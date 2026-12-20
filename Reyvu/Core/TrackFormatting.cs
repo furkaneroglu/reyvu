@@ -6,54 +6,63 @@ public sealed record RawTrackInfo(int Id, string? Name, string? Language = null,
 
 public static class TrackFormatting
 {
-    static readonly Dictionary<string, string> LanguageNames = new(StringComparer.OrdinalIgnoreCase)
+    static readonly Dictionary<string, string> CanonicalLanguageCode = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["tr"] = "Türkçe",
-        ["tur"] = "Türkçe",
-        ["turkish"] = "Türkçe",
-        ["en"] = "İngilizce",
-        ["eng"] = "İngilizce",
-        ["english"] = "İngilizce",
-        ["de"] = "Almanca",
-        ["deu"] = "Almanca",
-        ["ger"] = "Almanca",
-        ["german"] = "Almanca",
-        ["fr"] = "Fransızca",
-        ["fra"] = "Fransızca",
-        ["fre"] = "Fransızca",
-        ["french"] = "Fransızca",
-        ["es"] = "İspanyolca",
-        ["spa"] = "İspanyolca",
-        ["spanish"] = "İspanyolca",
-        ["it"] = "İtalyanca",
-        ["ita"] = "İtalyanca",
-        ["italian"] = "İtalyanca",
-        ["ru"] = "Rusça",
-        ["rus"] = "Rusça",
-        ["russian"] = "Rusça",
-        ["ar"] = "Arapça",
-        ["ara"] = "Arapça",
-        ["arabic"] = "Arapça",
-        ["ja"] = "Japonca",
-        ["jpn"] = "Japonca",
-        ["japanese"] = "Japonca",
-        ["ko"] = "Korece",
-        ["kor"] = "Korece",
-        ["korean"] = "Korece",
-        ["pt"] = "Portekizce",
-        ["por"] = "Portekizce",
-        ["portuguese"] = "Portekizce",
-        ["nl"] = "Felemenkçe",
-        ["nld"] = "Felemenkçe",
-        ["dut"] = "Felemenkçe",
-        ["pl"] = "Lehçe",
-        ["pol"] = "Lehçe",
-        ["el"] = "Yunanca",
-        ["ell"] = "Yunanca",
-        ["gre"] = "Yunanca",
-        ["az"] = "Azerice",
-        ["aze"] = "Azerice",
-        ["und"] = "Bilinmeyen"
+        ["tr"] = "tr", ["tur"] = "tr", ["turkish"] = "tr",
+        ["en"] = "en", ["eng"] = "en", ["english"] = "en",
+        ["de"] = "de", ["deu"] = "de", ["ger"] = "de", ["german"] = "de",
+        ["fr"] = "fr", ["fra"] = "fr", ["fre"] = "fr", ["french"] = "fr",
+        ["es"] = "es", ["spa"] = "es", ["spanish"] = "es",
+        ["it"] = "it", ["ita"] = "it", ["italian"] = "it",
+        ["ru"] = "ru", ["rus"] = "ru", ["russian"] = "ru",
+        ["ar"] = "ar", ["ara"] = "ar", ["arabic"] = "ar",
+        ["ja"] = "ja", ["jpn"] = "ja", ["japanese"] = "ja",
+        ["ko"] = "ko", ["kor"] = "ko", ["korean"] = "ko",
+        ["pt"] = "pt", ["por"] = "pt", ["portuguese"] = "pt",
+        ["nl"] = "nl", ["nld"] = "nl", ["dut"] = "nl",
+        ["pl"] = "pl", ["pol"] = "pl",
+        ["el"] = "el", ["ell"] = "el", ["gre"] = "el",
+        ["az"] = "az", ["aze"] = "az",
+        ["und"] = "und"
+    };
+
+    static readonly Dictionary<string, Dictionary<string, string>> LocalizedLanguageNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["tr"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["tr"] = "Türkçe", ["en"] = "İngilizce", ["de"] = "Almanca", ["fr"] = "Fransızca",
+            ["es"] = "İspanyolca", ["it"] = "İtalyanca", ["ru"] = "Rusça", ["ar"] = "Arapça",
+            ["ja"] = "Japonca", ["ko"] = "Korece", ["pt"] = "Portekizce", ["nl"] = "Felemenkçe",
+            ["pl"] = "Lehçe", ["el"] = "Yunanca", ["az"] = "Azerice"
+        },
+        ["en"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["tr"] = "Turkish", ["en"] = "English", ["de"] = "German", ["fr"] = "French",
+            ["es"] = "Spanish", ["it"] = "Italian", ["ru"] = "Russian", ["ar"] = "Arabic",
+            ["ja"] = "Japanese", ["ko"] = "Korean", ["pt"] = "Portuguese", ["nl"] = "Dutch",
+            ["pl"] = "Polish", ["el"] = "Greek", ["az"] = "Azerbaijani"
+        },
+        ["de"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["tr"] = "Türkisch", ["en"] = "Englisch", ["de"] = "Deutsch", ["fr"] = "Französisch",
+            ["es"] = "Spanisch", ["it"] = "Italienisch", ["ru"] = "Russisch", ["ar"] = "Arabisch",
+            ["ja"] = "Japanisch", ["ko"] = "Koreanisch", ["pt"] = "Portugiesisch", ["nl"] = "Niederländisch",
+            ["pl"] = "Polnisch", ["el"] = "Griechisch", ["az"] = "Aserbaidschanisch"
+        },
+        ["es"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["tr"] = "Turco", ["en"] = "Inglés", ["de"] = "Alemán", ["fr"] = "Francés",
+            ["es"] = "Español", ["it"] = "Italiano", ["ru"] = "Ruso", ["ar"] = "Árabe",
+            ["ja"] = "Japonés", ["ko"] = "Coreano", ["pt"] = "Portugués", ["nl"] = "Neerlandés",
+            ["pl"] = "Polaco", ["el"] = "Griego", ["az"] = "Azerí"
+        },
+        ["fr"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["tr"] = "Turc", ["en"] = "Anglais", ["de"] = "Allemand", ["fr"] = "Français",
+            ["es"] = "Espagnol", ["it"] = "Italien", ["ru"] = "Russe", ["ar"] = "Arabe",
+            ["ja"] = "Japonais", ["ko"] = "Coréen", ["pt"] = "Portugais", ["nl"] = "Néerlandais",
+            ["pl"] = "Polonais", ["el"] = "Grec", ["az"] = "Azéri"
+        }
     };
 
     public static List<TrackChoice> BuildAudioTracks(IEnumerable<RawTrackInfo> rawTracks)
@@ -66,7 +75,7 @@ public static class TrackFormatting
         {
             if (raw.Id < 0 || !seenIds.Add(raw.Id)) continue;
             index++;
-            var label = FormatTrackLabel(raw, $"Ses {index}");
+            var label = FormatTrackLabel(raw, Strings.Format("track.audio_fallback", index));
             result.Add(new TrackChoice(raw.Id, label));
         }
 
@@ -77,7 +86,7 @@ public static class TrackFormatting
     {
         var result = new List<TrackChoice>
         {
-            new(-1, "Kapalı", IsDisabled: true)
+            new(-1, Strings.Get("player.off"), IsDisabled: true)
         };
         var seenIds = new HashSet<int> { -1 };
         int index = 0;
@@ -86,11 +95,21 @@ public static class TrackFormatting
         {
             if (raw.Id < 0 || IsDisableName(raw.Name) || !seenIds.Add(raw.Id)) continue;
             index++;
-            var label = FormatTrackLabel(raw, $"Altyazı {index}");
+            var label = FormatTrackLabel(raw, Strings.Format("track.subtitle_fallback", index));
             result.Add(new TrackChoice(raw.Id, label));
         }
 
         return Disambiguate(result);
+    }
+
+    static string? LookupLanguageName(string key)
+    {
+        if (!CanonicalLanguageCode.TryGetValue(key, out var canonical)) return null;
+        if (canonical == "und") return Strings.Get("track.unknown");
+        if (LocalizedLanguageNames.TryGetValue(Strings.CurrentLanguage, out var table)
+            && table.TryGetValue(canonical, out var name))
+            return name;
+        return LocalizedLanguageNames["en"].GetValueOrDefault(canonical);
     }
 
     public static string NormalizeLanguage(string? codeOrName)
@@ -100,10 +119,10 @@ public static class TrackFormatting
         string clean = trimmed;
         if (clean.Length >= 2 && ((clean[0] == '[' && clean[^1] == ']') || (clean[0] == '(' && clean[^1] == ')')))
             clean = clean[1..^1].Trim();
-        if (LanguageNames.TryGetValue(clean, out var localized))
+        if (LookupLanguageName(clean) is { } localized)
             return localized;
         int dash = clean.IndexOfAny(['-', '_']);
-        if (dash > 0 && LanguageNames.TryGetValue(clean[..dash], out var baseLocalized))
+        if (dash > 0 && LookupLanguageName(clean[..dash]) is { } baseLocalized)
             return baseLocalized;
         return trimmed;
     }
@@ -113,7 +132,10 @@ public static class TrackFormatting
         (name.Equals("Disable", StringComparison.OrdinalIgnoreCase)
          || name.Equals("Kapalı", StringComparison.OrdinalIgnoreCase)
          || name.Equals("Devre dışı", StringComparison.OrdinalIgnoreCase)
-         || name.Equals("Off", StringComparison.OrdinalIgnoreCase));
+         || name.Equals("Off", StringComparison.OrdinalIgnoreCase)
+         || name.Equals("Aus", StringComparison.OrdinalIgnoreCase)
+         || name.Equals("Desactivado", StringComparison.OrdinalIgnoreCase)
+         || name.Equals("Désactivé", StringComparison.OrdinalIgnoreCase));
 
     static string FormatTrackLabel(RawTrackInfo raw, string fallback)
     {
