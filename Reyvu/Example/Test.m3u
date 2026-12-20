@@ -1,0 +1,5 @@
+#EXTM3U
+#EXTINF:-1 group-title="Reyvu",01 · Görüntü ve ses
+Test1.ts
+#EXTINF:-1 group-title="Reyvu",02 · Renk testi
+Test2.ts

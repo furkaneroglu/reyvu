@@ -1,0 +1,27 @@
+# Build & publish outputs
+bin/
+obj/
+out/
+release/
+TestResults/
+
+# Prototype copyrighted media (kept locally, excluded from Git)
+/assets/
+*.zip
+Karsilastirma.jpg
+Vera-Onizleme.jpg
+
+# IDE & editor
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+
+# Local user data & secrets
+*.db
+*.db-shm
+*.db-wal
+source.dat
+*.log
+*.tmp

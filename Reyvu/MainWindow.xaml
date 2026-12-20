@@ -1,0 +1,228 @@
+<Window x:Class="Reyvu.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+        Title="Reyvu" Icon="Assets/reyvu.ico" Width="1340" Height="900" MinWidth="860" MinHeight="550"
+        WindowStartupLocation="CenterScreen" Background="#0F1114" Foreground="#F7F8FA"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
+        PreviewKeyDown="Keys" Closing="Shutdown">
+  <Grid Name="RootGrid">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="205"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- Left Navigation Rail -->
+    <Border Name="Rail" Grid.Column="0" Background="#15171A" BorderBrush="#14FFFFFF" BorderThickness="0,0,1,0" Padding="13,16">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <StackPanel Orientation="Horizontal" Margin="12,4,0,28">
+            <Image Source="Assets/reyvu-icon.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+            <TextBlock Text="reyvu" FontSize="31" FontWeight="Bold" Margin="10,-5,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel Name="Nav"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+          <Button Name="ShortcutsBtn" Click="ShortcutsClick" Background="Transparent" Foreground="#B4B8C2"
+                  HorizontalContentAlignment="Left" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE765;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"/>
+              <TextBlock Text="   Kısayollar" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Border Height="1" Background="#18FFFFFF" Margin="8,0,8,12"/>
+          <TextBlock Name="SourceStatus" Text="Örnek katalog" FontSize="12" Foreground="#A8ACB4" Margin="10,0,0,10" TextTrimming="CharacterEllipsis"/>
+          <Button Content="＋   Kaynak ekle" Click="SourceClick" Style="{StaticResource Primary}"/>
+        </StackPanel>
+        <Border/>
+      </DockPanel>
+    </Border>
+
+    <!-- Right Workspace -->
+    <Grid Grid.Column="1" Name="Work">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="68"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+
+      <!-- Top Bar -->
+      <DockPanel Margin="28,0">
+        <TextBlock Text="{Binding Heading}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+        <Border Background="#1A1C20" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="10"
+                VerticalAlignment="Center" HorizontalAlignment="Right" Width="356" Height="40">
+          <DockPanel Margin="12,0">
+            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Foreground="#A4A8B2" FontSize="15"/>
+            <Border DockPanel.Dock="Right" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="5" Padding="6,2" VerticalAlignment="Center" Margin="6,0,0,0">
+              <TextBlock Text="Ctrl K" Foreground="#A4A8B2" FontSize="11" FontWeight="SemiBold"/>
+            </Border>
+            <Button Name="ClearSearchBtn" DockPanel.Dock="Right" Content="✕" Click="ClearSearchClick"
+                    Background="Transparent" Foreground="#A4A8B2" Padding="5,2" FontSize="11" Visibility="Collapsed" VerticalAlignment="Center"/>
+            <Grid>
+              <TextBlock x:Name="Hint" Text="Kanal, film veya dizi ara" IsHitTestVisible="False" Foreground="#989CA6" Margin="10,0" VerticalAlignment="Center"/>
+              <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" Padding="10,0" TextChanged="SearchChanged"/>
+            </Grid>
+          </DockPanel>
+        </Border>
+      </DockPanel>
+
+      <!-- Content Area -->
+      <Grid Grid.Row="1">
+        <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+          <StackPanel Name="ContentStack" Margin="28,4,28,26"/>
+        </ScrollViewer>
+
+        <!-- Live TV & Search Split View -->
+        <Grid Name="Browse" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="292"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Background="#191A1E" BorderBrush="#26282F" BorderThickness="0,1,1,0" Padding="14,16">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="2,0,2,8">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Name="EpgRefreshBtn" Click="RefreshEpgClick" Background="Transparent" Foreground="#A4A8B2"
+                          Padding="6,3" Margin="0,0,6,0" Visibility="Collapsed" ToolTip="Yayın rehberini yenile">
+                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"/>
+                  </Button>
+                  <Border Background="#2A2B31" CornerRadius="5" Padding="8,2" VerticalAlignment="Center">
+                    <TextBlock Name="ChannelCount" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="#A0A4AE"/>
+                  </Border>
+                </StackPanel>
+                <TextBlock Name="BrowseTitle" Text="Kanallar" FontSize="17" FontWeight="Bold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBlock Name="EpgStatusBar" DockPanel.Dock="Top" Text="" FontSize="11" Foreground="#959AA6"
+                         Margin="2,0,2,8" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+              <Border Name="ChannelSearchBox" DockPanel.Dock="Top" Background="#131417" BorderBrush="#303139" BorderThickness="1" CornerRadius="7" Height="36" Margin="0,0,0,10">
+                <DockPanel Margin="10,0">
+                  <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="#9CA0AA" FontSize="13" VerticalAlignment="Center"/>
+                  <Grid>
+                    <TextBlock Name="ChannelSearchHint" Text="Kanal veya program ara" IsHitTestVisible="False" Foreground="#8C909B" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                    <TextBox Name="ChannelSearch" Background="Transparent" BorderThickness="0" Padding="8,0,4,0" FontSize="12" TextChanged="ChannelSearchChanged"/>
+                  </Grid>
+                </DockPanel>
+              </Border>
+              <WrapPanel Name="GroupChips" DockPanel.Dock="Top" Margin="0,0,0,10"/>
+              <ComboBox Name="Groups" SelectionChanged="Filter" Height="34" Margin="0,0,0,10" DockPanel.Dock="Top"/>
+              <ListBox Name="Rows" SelectionChanged="Selection" MouseDoubleClick="OpenRow">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="22"/>
+                        <ColumnDefinition Width="42"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding IndexLabel}" Foreground="#8E929C" FontSize="11" VerticalAlignment="Center"/>
+                      <Border Grid.Column="1" Width="36" Height="30" CornerRadius="5" Background="{Binding BadgeBg}" ClipToBounds="True" HorizontalAlignment="Left">
+                        <Grid>
+                          <TextBlock Text="{Binding BadgeText}" Foreground="White" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0"/>
+                          <Image Source="{Binding LogoImage}" Stretch="Uniform" Margin="2"/>
+                        </Grid>
+                      </Border>
+                      <StackPanel Grid.Column="2" Margin="6,0,4,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock Text="{Binding Subtitle}" Foreground="#A4A8B2" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding PlayingVisibility}">
+                        <Border Width="2" Height="6" Background="{StaticResource Lime}" CornerRadius="1" VerticalAlignment="Bottom" Margin="1,0"/>
+                        <Border Width="2" Height="11" Background="{StaticResource Lime}" CornerRadius="1" VerticalAlignment="Bottom" Margin="1,0"/>
+                        <Border Width="2" Height="8" Background="{StaticResource Lime}" CornerRadius="1" VerticalAlignment="Bottom" Margin="1,0"/>
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+          <ScrollViewer Grid.Column="1" Name="DetailsScroll" Background="#141518" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Name="Details" Margin="28,22,28,26"/>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+    </Grid>
+
+    <!-- Playback Overlay (Windowed docked or True Fullscreen) -->
+    <Grid Name="Playback" Grid.Column="1" Visibility="Collapsed" Background="#0E1013"
+          PreviewMouseMove="PlaybackMouseMove">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <Border Name="PlayerTitle" Grid.Row="0" Background="#14161A" BorderBrush="#1CFFFFFF" BorderThickness="0,0,0,1" Padding="16,10">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Name="PlayerFavBtn" Content="☆   Listem" Click="PlayerFavClick" Padding="12,7" Margin="0,0,8,0"/>
+            <Button Click="StopClick" Content="✕   Kapat" Padding="12,7"/>
+          </StackPanel>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+            <TextBlock Text="{Binding NowPlaying}" FontWeight="Bold" FontSize="19" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding NowPlayingSub}" Foreground="#A4A8B2" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <v:VideoView Name="Video" Grid.Row="1"/>
+
+      <Border Name="PlayerControls" Grid.Row="2" Background="#14161A" BorderBrush="#1CFFFFFF" BorderThickness="0,1,0,0" Padding="14,10,14,12">
+        <StackPanel>
+          <Slider Name="Timeline" Maximum="1000" IsMoveToPointEnabled="True" Margin="0,0,0,8" ValueChanged="Scrub"/>
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Name="PauseButton" Content="Ⅱ" Style="{StaticResource Primary}" Click="PauseClick" Width="44" Height="34" Padding="0"/>
+              <Button Name="Back10Btn" Content="↺ 10" Click="SeekBackClick" Padding="9,6" Margin="7,0,0,0" ToolTip="10 saniye geri (Sol ok)"/>
+              <Button Name="Fwd10Btn" Content="10 ↻" Click="SeekFwdClick" Padding="9,6" Margin="6,0,0,0" ToolTip="10 saniye ileri (Sağ ok)"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Name="AudioTrackBtn" Content="Ses" Click="AudioTrackBtnClick" Padding="10,7" Margin="0,0,6,0" ToolTip="Ses izi seç"/>
+              <Popup Name="AudioPopup" PlacementTarget="{Binding ElementName=AudioTrackBtn}" Placement="Top"
+                     StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+                     Opened="TrackPopupStateChanged" Closed="AudioPopupClosed">
+                <Border MinWidth="210" MaxWidth="320" MaxHeight="280" Margin="0,0,0,6"
+                        Background="#171A1F" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="9" Padding="6">
+                  <StackPanel>
+                    <TextBlock Text="Ses izi" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
+                    <ListBox Name="AudioTrackList" DisplayMemberPath="Label" SelectionChanged="AudioTrackSelected" MaxHeight="220"/>
+                  </StackPanel>
+                </Border>
+              </Popup>
+
+              <Button Name="SubtitleTrackBtn" Content="Altyazı" Click="SubtitleTrackBtnClick" Padding="10,7" Margin="0,0,8,0" ToolTip="Altyazı izi seç"/>
+              <Popup Name="SubtitlePopup" PlacementTarget="{Binding ElementName=SubtitleTrackBtn}" Placement="Top"
+                     StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+                     Opened="TrackPopupStateChanged" Closed="SubtitlePopupClosed">
+                <Border MinWidth="210" MaxWidth="320" MaxHeight="280" Margin="0,0,0,6"
+                        Background="#171A1F" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="9" Padding="6">
+                  <StackPanel>
+                    <TextBlock Text="Altyazı" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
+                    <ListBox Name="SubtitleTrackList" DisplayMemberPath="Label" SelectionChanged="SubtitleTrackSelected" MaxHeight="220"/>
+                  </StackPanel>
+                </Border>
+              </Popup>
+
+              <Button Name="MuteBtn" FontFamily="Segoe MDL2 Assets" Content="&#xE767;" Click="MuteClick" Width="34" Height="34" Padding="0" ToolTip="Sesi aç / kapat (M)"/>
+              <Slider Name="Sound" Width="88" Maximum="100" Value="70" ValueChanged="SoundChange" VerticalAlignment="Center" Margin="7,0,10,0" ToolTip="Ses düzeyi"/>
+              <Button Name="Full" Content="⛶   Tam ekran" Click="FullClick" Padding="11,7" ToolTip="Tam ekran (F)"/>
+            </StackPanel>
+            <DockPanel VerticalAlignment="Center" Margin="12,0">
+              <Button Name="RetryBtn" DockPanel.Dock="Right" Content="↻   Yeniden dene" Click="RetryClick"
+                      Style="{StaticResource Outline}" Padding="10,5" Margin="10,0,0,0" Visibility="Collapsed" VerticalAlignment="Center"/>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Name="LiveBadge" Background="#911E30" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" Visibility="Collapsed" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="6" Height="6" Fill="White" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="CANLI" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding Status}" Foreground="#D4D7DF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DockPanel>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

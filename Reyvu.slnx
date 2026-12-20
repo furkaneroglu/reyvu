@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Reyvu.Tests/Reyvu.Tests.csproj" />
+  <Project Path="Reyvu/Reyvu.csproj" />
+</Solution>
