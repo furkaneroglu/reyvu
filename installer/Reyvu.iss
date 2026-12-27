@@ -1,12 +1,12 @@
-; Reyvu v1.0.0-rc.2 — Inno Setup 6 Installer Script (Windows x64)
+; Reyvu v1.0.0-rc.3 — Inno Setup 6/7 Installer Script (Windows x64)
 ; Non-admin per-user install by default (dialog allows all-users override).
 
 #define MyAppName "Reyvu"
-#define MyAppVersion "1.0.0-rc.2"
+#define MyAppVersion "1.0.0-rc.3"
 #define MyAppPublisher "Furkan Eroglu"
 #define MyAppURL "https://github.com/furkaneroglu/reyvu"
 #define MyAppExeName "Reyvu.exe"
-#define PublishDir "..\release\Reyvu-v1.0-RC2"
+#define PublishDir "..\release\Reyvu-v1.0-RC3"
 
 [Setup]
 AppId={{8D6E4A7B-3F52-4A91-9C2D-7B4E6E51A904}
@@ -27,7 +27,6 @@ SetupIconFile=..\Reyvu\Assets\reyvu.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
 SolidCompression=yes
-LZMAUseSeparateProcess=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog

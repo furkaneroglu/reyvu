@@ -11,19 +11,19 @@
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-BDF574?style=flat-square&labelColor=15171A" /></a>
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows%20x64-EDC58E?style=flat-square&labelColor=15171A" />
   <img alt="Runtime: .NET 10" src="https://img.shields.io/badge/.NET-10.0-A8ACB4?style=flat-square&labelColor=15171A" />
-  <img alt="Version: v1.0.0-rc.2" src="https://img.shields.io/badge/Version-v1.0.0--rc.2-BDF574?style=flat-square&labelColor=15171A" />
+  <img alt="Version: v1.0.0-rc.3" src="https://img.shields.io/badge/Version-v1.0.0--rc.3-BDF574?style=flat-square&labelColor=15171A" />
   <img alt="Engine: libmpv + LibVLC" src="https://img.shields.io/badge/Engine-libmpv%20%2B%20LibVLC-38BDF8?style=flat-square&labelColor=15171A" />
   <img alt="Languages: 5" src="https://img.shields.io/badge/Languages-TR%20%7C%20EN%20%7C%20DE%20%7C%20ES%20%7C%20FR-EDC58E?style=flat-square&labelColor=15171A" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.2"><strong>⬇ Download v1.0.0-rc.2 Installer (.exe) &amp; Portable ZIP</strong></a> ·
+  <a href="https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.3"><strong>⬇ Download v1.0.0-rc.3 Installer (.exe) &amp; Portable ZIP</strong></a> ·
   <a href="https://github.com/furkaneroglu/reyvu/releases">All Releases</a>
 </p>
 
 ---
 
-> **Türkçe özet:** **Reyvu**, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Düşük FPS ve sıkıştırılmış IPTV yayınlarını **daha akıcı ve daha net** izlemek için **gerçek zamanlı FPS artırıcı (MEMC ara kare üretimi)**, **AMD FSR 1.0 çözünürlük yükseltme**, **FFmpeg `deblock` sıkıştırma izi temizleme** ve **SDR → HDR dönüşümünü** 4 bağımsız anahtarla sunar. İlk açılıştaki **4 → 12 Hızlı Kurulum** tercihlerinizi **Canlı TV**, **Film** ve **Dizi** için ayrı ayrı saklar; **`libmpv` (`gpu-next` + `d3d11`)** çalışmazsa otomatik olarak **`LibVLC 3.0.24`** motoruna geçer. [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.2) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v1.0.0-rc.2 Raporu](docs/Reyvu-1.0-RC2.md) · [Lisans Bildirimleri](THIRD-PARTY-NOTICES.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
+> **Türkçe özet:** **Reyvu**, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Düşük FPS ve sıkıştırılmış IPTV yayınlarını **daha akıcı ve daha net** izlemek için **gerçek zamanlı FPS artırıcı (MEMC ara kare üretimi)**, **AMD FSR 1.0 çözünürlük yükseltme**, **FFmpeg `deblock` sıkıştırma izi temizleme** ve **SDR → HDR dönüşümünü** 4 bağımsız anahtarla sunar. **v1.0.0-rc.3** ile **canlı FPS/teknik istatistik HUD (`I`) + etkin filtre rozetleri**, **pencere içi Mini-Player / PiP (`P`)** ve **sanallaştırılmış EPG zaman çizelgesi rehberi (`G`)** eklendi. İlk açılıştaki **4 → 12 Hızlı Kurulum** tercihlerinizi **Canlı TV**, **Film** ve **Dizi** için ayrı ayrı saklar; **`libmpv` (`gpu-next` + `d3d11`)** çalışmazsa otomatik olarak **`LibVLC 3.0.24`** motoruna geçer. [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.3) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v1.0.0-rc.3 Raporu](docs/Reyvu-1.0-RC3.md) · [Lisans Bildirimleri](THIRD-PARTY-NOTICES.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
 
 ## Video Quality & FPS Enhancement Engine
 
@@ -50,6 +50,9 @@ Reyvu exposes **four strictly independent switches (16 combinations)** powered b
 - **100% Native WPF/XAML (`net10.0-windows`, `win-x64`):** No Electron, WebView, or browser wrapper.
 - **Liquid Glass Chrome:** Custom 48px title bar (`WS_SYSMENU` fixed), switchable **Acrylic / Mica / Solid** backdrop, dynamic page ambient aura, and native WPF **`Viewport3D`** poster showcase.
 - **Single-Window Architecture:** In-window details view, episode selector, source dialog, settings, shortcuts, and Quick Setup overlays — zero popup window clutter.
+- **Live FPS / Telemetry HUD (`I`) & Active Enhancement Badges:** Toggle a crisp single-line telemetry bar (engine, codec, `hwdec`, resolution, live FPS → monitor Hz, drops/delays, A/V sync, active filters) from the keyboard or player settings popup — works over fullscreen video too. Active header pills show only enabled/paused filters (`FSR 1`, `DEBLOCK`, `SDR→HDR`, `HDR`, `MEMC · Hz`).
+- **In-Window Mini-Player / PiP (`P`):** Dock playback to the bottom-right corner (`296–384 × 210–286 DIP`) while browsing tabs or viewing details; double-click, press `P` / `Esc`, or click Expand to return seamlessly.
+- **Virtualized EPG Timeline Guide (`G`):** Proportional 3-hour (6 × 30 min) schedule grid with a live Now line, Turkish-aware channel & program search, *"With guide only"* filter, `±2h` shifting, direct channel tuning, and honest *"No schedule data"* rows when no real EPG exists.
 - **Adaptive Layout & Player Bar:** Collapsible Material 3 navigation rail (auto-compacts at `≤1150 DIP`), compact **44px** player control bar, scrollable enhancement settings popup with active content-type badge, click-to-point + mouse-wheel volume control, and **true borderless fullscreen** with 3-second inactivity auto-hide.
 - **5 Languages (Live Switcher):** Turkish, English, German, Spanish, and French — auto-detects Windows UI language on first launch and persists in SQLite.
 
@@ -68,6 +71,9 @@ Reyvu exposes **four strictly independent switches (16 combinations)** powered b
 | `Ctrl+K` or `/` | Focus search (Turkish-aware) |
 | `Space` | Play / Pause |
 | `F` or Double-click | Toggle true fullscreen |
+| `P` | Toggle in-window Mini-Player (PiP) |
+| `G` | Open virtualized EPG timeline guide |
+| `I` | Toggle live FPS / telemetry HUD |
 | `M` / Mouse Wheel | Mute / Adjust volume ±5% |
 | `←` / `→` | Seek ±10s (Movies / Series) |
 | `↑` / `↓` | Switch live channel (stays in fullscreen) |
@@ -77,8 +83,8 @@ Reyvu exposes **four strictly independent switches (16 combinations)** powered b
 ## Tested Hardware & Transparency
 
 - **Verified on:** Windows 11 Pro (`26300`), `NVIDIA GeForce RTX 3060 12 GB` (driver `32.0.16.2140`), `2560×1440 @ 200 Hz` (HDR enabled, 10 bpc) and `2560×1440 @ 144 Hz` (Windows HDR off, 8 bpc).
-- **Test results (`v1.0.0-rc.2`):** Debug/Release build `0 warnings, 0 errors`, **89/89** xUnit tests, **30-minute `libmpv` soak test `PASS`** (`1800 s`, zero stalls), Stage 6 WPF Smoke **`142/142 PASS`** (`LibMpv`) and **`124/124 PASS`** (`LibVlc` fallback).
-- **Not yet physically tested:** AMD / Intel GPUs, 60/75/120 Hz monitors, SDR-only displays without HDR capability, physical OS `%125/%150` DPI scaling, and third-party live IPTV networks. Full details: [docs/Reyvu-1.0-RC2.md](docs/Reyvu-1.0-RC2.md).
+- **Test results (`v1.0.0-rc.3`):** Debug/Release build `0 warnings, 0 errors`, **95/95** xUnit tests, WPF Smoke **`158/158 PASS`** (`LibMpv`, `50/50` median `70 ms`) and **`140/140 PASS`** (`LibVlc` fallback, `50/50` median `1032 ms`). *(The 30-minute `libmpv` soak test `PASS` — `1800 s`, zero stalls — was executed on `v1.0.0-rc.2`.)*
+- **Not yet physically tested:** AMD / Intel GPUs, 60/75/120 Hz monitors, SDR-only displays without HDR capability, physical OS `%125/%150` DPI scaling, and third-party live IPTV networks. Full details: [docs/Reyvu-1.0-RC3.md](docs/Reyvu-1.0-RC3.md).
 
 ## Build & Test
 
@@ -94,7 +100,7 @@ dotnet test Reyvu.Tests -c Release
 dotnet build Reyvu -c Release
 
 # Publish self-contained win-x64 package
-dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v1.0-RC2
+dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v1.0-RC3
 
 # Build Inno Setup installer (Inno Setup 6/7)
 iscc installer\Reyvu.iss

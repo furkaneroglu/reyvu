@@ -134,6 +134,9 @@ public partial class MainWindow : Window
     string liveQuickFilter = "all";
     string? pendingChannelId;
     HeroShowcase? activeHero;
+    Reyvu.UI.Controls.EpgTimelineView? epgTimelineView;
+    internal bool IsEpgGuideOpen => EpgGuideLayer.Visibility == Visibility.Visible;
+    internal Reyvu.UI.Controls.EpgTimelineView? EpgTimelineForTest => epgTimelineView;
     HashSet<string> favSnapshot = new(StringComparer.Ordinal);
     Dictionary<string, (long Position, long Duration)> progressSnapshot = new(StringComparer.Ordinal);
     static readonly Brush Lime = Theme.Lime, Gold = Theme.Gold, Dim = Theme.Dim, SurfaceCard = Theme.GlassCard;
@@ -210,6 +213,10 @@ public partial class MainWindow : Window
         ClearSearchBtn.Content = Icons.Create(IconKind.Close, 11.5, Theme.Dim);
         ChannelSearchIconHost.Content = Icons.Create(IconKind.Search, 14, Theme.DimSoft);
         EpgRefreshBtn.Content = Icons.Create(IconKind.Refresh, 13.5, Theme.Dim);
+        EpgGuideBtn.Content = Icons.Create(IconKind.Calendar, 13.5, Theme.Cyan);
+        MiniPlayerBtn.Content = Icons.Create(IconKind.PictureInPicture, 14.5, Paint("#DCE0EA"));
+        MiniExpandBtn.Content = Icons.Create(IconKind.Maximize, 13.5, Paint("#DCE0EA"));
+        StatsHudIconHost.Content = Icons.Create(IconKind.Activity, 14, Paint("#DCE0EA"));
         ClosePlayerIconHost.Content = Icons.Create(IconKind.Close, 13, Brushes.White);
         PrevChannelBtn.Content = Icons.Create(IconKind.ChevronUp, 16, Paint("#D8DCE6"));
         NextChannelBtn.Content = Icons.Create(IconKind.ChevronDown, 16, Paint("#D8DCE6"));
@@ -277,7 +284,7 @@ public partial class MainWindow : Window
 
         Playback.IsVisibleChanged += (_, _) =>
         {
-            if (!autoCompact || full) return;
+            if (!autoCompact || full || miniPlayer) return;
             narrowExpanded = false;
             ApplyRailState(false);
             if (Playback.IsVisible) Playback.Margin = WindowedPlaybackMargin();
@@ -287,6 +294,7 @@ public partial class MainWindow : Window
             UpdateModalBounds();
             if (AudioPopupScroll != null)
                 AudioPopupScroll.MaxHeight = Math.Clamp(ActualHeight - 130, 220, 480);
+            if (miniPlayer) ApplyMiniPlayerLayout();
             if (IsLoaded) SyncRailWidth();
             if (IsLoaded && current == null && !IsDetailsOpen && Scroll.IsVisible)
             {
@@ -379,7 +387,11 @@ public partial class MainWindow : Window
         autoCompact = narrow;
         narrowExpanded = false;
         ApplyRailState(false);
-        if (current != null) Playback.Margin = WindowedPlaybackMargin();
+        if (current != null)
+        {
+            if (miniPlayer) ApplyMiniPlayerLayout();
+            else Playback.Margin = WindowedPlaybackMargin();
+        }
     }
 
     void RailToggleClick(object s, RoutedEventArgs e)
@@ -657,6 +669,9 @@ public partial class MainWindow : Window
         Hint.Text = Strings.Get("search.placeholder");
         ChannelSearchHint.Text = Strings.Get("browse.channel_search_hint");
         EpgRefreshBtn.ToolTip = Strings.Get("browse.epg_refresh_tip");
+        EpgGuideBtn.ToolTip = Strings.Get("epg_grid.open_tip");
+        MiniPlayerBtn.ToolTip = Strings.Get("pip.enter_tip");
+        MiniExpandBtn.ToolTip = Strings.Get("pip.expand_tip");
         ClosePlayerLabel.Text = Strings.CleanLabel("common.close");
         AudioPopupTitle.Text = Strings.Get("player.settings");
         PlayerSettingsBtn.ToolTip = Strings.Get("player.settings");
@@ -678,6 +693,10 @@ public partial class MainWindow : Window
         UpdateSpeedUi();
         UpdateSleepUi();
         UpdatePlayerEnhancementsUi();
+        UpdateStatsHudUiLabels();
+        UpdateEnhancementActiveBadges();
+        UpdateStatsHud(force: statsHudVisible);
+        if (IsEpgGuideOpen) epgTimelineView?.Refresh();
         UpdateHeadingChrome();
         UpdateSourceStatusText();
     }
@@ -750,8 +769,9 @@ public partial class MainWindow : Window
     void Go(int target, string? selectId = null)
     {
         CloseAllModals();
+        CloseEpgTimeline(restoreUnderlying: false);
         CloseDetails(restoreUnderlying: false);
-        StopVideo();
+        if (!miniPlayer) StopVideo();
         tab = target;
         slide = 0;
         activeChannelGroup = Catalog.AllGroupToken;
@@ -1401,6 +1421,62 @@ public partial class MainWindow : Window
     {
         Go(1, m.Id);
         if (!demo) Start(m);
+    }
+
+    void EpgGuideClick(object s, RoutedEventArgs e) => OpenEpgTimeline();
+
+    internal void OpenEpgTimeline()
+    {
+        CloseAllModals();
+        CloseDetails(restoreUnderlying: false);
+        if (!miniPlayer && current != null) StopVideo();
+        Scroll.Visibility = Visibility.Hidden;
+        Browse.Visibility = Visibility.Hidden;
+
+        if (epgTimelineView == null)
+        {
+            epgTimelineView = new Reyvu.UI.Controls.EpgTimelineView(
+                getLiveChannels: () => items.Where(x => x.Kind == Kind.Live).ToList(),
+                getGuide: () => epgGuide,
+                isDemoMode: () => demo,
+                hasEpgSource: () => activeEpgSources.Count > 0,
+                onClose: () => CloseEpgTimeline(),
+                onTune: ch =>
+                {
+                    CloseEpgTimeline(restoreUnderlying: false);
+                    OpenLiveFromHome(ch);
+                },
+                onRefreshEpg: () => RefreshEpgClick(this, new()),
+                pillStyle: (Style)FindResource("M3PillButton"),
+                primaryStyle: (Style)FindResource("Primary"),
+                outlineStyle: (Style)FindResource("Outline"));
+            EpgGuideLayer.Children.Add(epgTimelineView);
+        }
+
+        vm.Heading = Strings.Get("epg_grid.open_btn");
+        epgTimelineView.Refresh();
+        EpgGuideLayer.Visibility = Visibility.Visible;
+        Motion.FadeIn(EpgGuideLayer, 170);
+    }
+
+    internal void CloseEpgTimeline(bool restoreUnderlying = true)
+    {
+        if (EpgGuideLayer.Visibility != Visibility.Visible) return;
+        EpgGuideLayer.Visibility = Visibility.Collapsed;
+        if (restoreUnderlying)
+        {
+            UpdateHeadingChrome();
+            if (tab == 1 || Search.Text.Trim().Length > 0)
+            {
+                Browse.Visibility = Visibility.Visible;
+                Scroll.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                Browse.Visibility = Visibility.Collapsed;
+                Scroll.Visibility = Visibility.Visible;
+            }
+        }
     }
 
     void Shelf(
@@ -2133,6 +2209,12 @@ public partial class MainWindow : Window
             }
 
             bool hasEpgSrc = activeEpgSources.Count > 0;
+            var guideBtn = Btn(Icons.Label(IconKind.Calendar, Strings.Get("epg_grid.open_btn"), 13, 12, Theme.Cyan, Brushes.White, bold: true, gap: 6),
+                () => OpenEpgTimeline(), "Outline");
+            guideBtn.Padding = new(10, 5, 10, 5);
+            guideBtn.Margin = new(0, 0, 8, 0);
+            rightTools.Children.Add(guideBtn);
+
             var refreshBtn = Btn(Icons.Label(hasEpgSrc ? IconKind.Refresh : IconKind.Plus,
                 Strings.CleanLabel(hasEpgSrc ? "live.refresh_guide" : "live.add_epg"), 13, 12, Gold, Brushes.White, bold: true, gap: 6),
                 () => RefreshEpgClick(this, new()), "Outline");

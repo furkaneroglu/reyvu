@@ -45,6 +45,13 @@ public partial class MainWindow
 
         try
         {
+            // Anchor test window on primary monitor for deterministic multi-monitor Hz / HDR assertions
+            WindowState = WindowState.Normal;
+            Left = Math.Max(0, SystemParameters.WorkArea.Left + 80);
+            Top = Math.Max(0, SystemParameters.WorkArea.Top + 60);
+            Width = 1360;
+            Height = 900;
+
             // === 0. Existing v0.2 UI screens & playback + true fullscreen ===
             Check(Icon != null, "window icon assigned");
             Check(TitleBar.Visibility == Visibility.Visible, "v0.8 custom TitleBar visible");
@@ -1528,6 +1535,201 @@ public partial class MainWindow
                 WindowState = s6SavedState;
                 EnhancementPrefsForTest.ApplyQuickSetup(new VideoEnhancementSettings(), null);
                 SetVideoEnhancementsForTest(new VideoEnhancementSettings());
+            }
+
+            // === 20. v1.0 Feature Pack: Active Badges, Stats HUD (I), Mini-Player (PiP), EPG Timeline ===
+            {
+                var v10SavedW = Width;
+                var v10SavedH = Height;
+                var v10SavedState = WindowState;
+                void SaveV10Png(string name)
+                {
+                    var bmp = new RenderTargetBitmap(Math.Max(1, (int)ActualWidth), Math.Max(1, (int)ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    bmp.Render(this);
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(bmp));
+                    using var st = File.Create(System.IO.Path.Combine(dir, name));
+                    enc.Save(st);
+                }
+
+                // 20.1 Active Enhancement Badges & Live Stats HUD (I)
+                WindowState = WindowState.Normal;
+                Width = 1360;
+                Height = 900;
+                Go(2);
+                var blockyV10 = System.IO.Path.Combine(dir, "blocky_480p_sdr.mkv");
+                var urlV10 = File.Exists(blockyV10)
+                    ? new Uri(blockyV10).AbsoluteUri
+                    : new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "Example", "Test1.ts")).AbsoluteUri;
+                Open(new Media("v10-vod", "v1.0 Feature Pack Video", Kind.Movie, urlV10, "Test"));
+                await WaitUntil(() => backend?.State == PlaybackState.Playing && (backend?.VideoTrackCount ?? 0) > 0, 5000);
+                if (ActiveEngineKindForTest == PlaybackEngineKind.LibMpv)
+                    SetVideoEnhancementsForTest(new VideoEnhancementSettings(false, true, true, false));
+                await Task.Delay(500);
+                UpdateLayout();
+
+                if (ActiveEngineKindForTest == PlaybackEngineKind.LibMpv)
+                    Check(ActiveBadgeCountForTest >= 2 && EnhActiveBadges.Visibility == Visibility.Visible,
+                        $"v10 active enhancement badges shown (count={ActiveBadgeCountForTest})");
+                else
+                    Check(ActiveBadgeCountForTest == 0 && EnhActiveBadges.Visibility == Visibility.Collapsed,
+                        $"v10 LibVlc shows zero active enhancement badges (count={ActiveBadgeCountForTest})");
+
+                ToggleStatsHud();
+                await Task.Delay(300);
+                UpdateLayout();
+                Check(IsStatsHudVisible && StatsHudHost.Visibility == Visibility.Visible &&
+                      !string.IsNullOrWhiteSpace(StatsHudEngine.Text) && StatsHudFps.Text.Contains("Hz"),
+                    $"v10 stats HUD visible (engine='{StatsHudEngine.Text}', fps='{StatsHudFps.Text}')");
+                SaveV10Png("v10_stats_hud.png");
+
+                // Fullscreen keeps Stats HUD visible and restores cleanly on exit
+                Fullscreen();
+                await Task.Delay(260);
+                UpdateLayout();
+                Check(IsFullscreenActive && StatsHudHost.Visibility == Visibility.Visible,
+                    "v10 stats HUD preserved inside fullscreen overlay");
+                Fullscreen();
+                await Task.Delay(260);
+                UpdateLayout();
+                Check(!IsFullscreenActive && StatsHudHost.Visibility == Visibility.Visible &&
+                      Math.Abs(VideoSurface.ActualWidth - Playback.ActualWidth) <= 2,
+                    $"v10 stats HUD restored after fullscreen exit (videoW={VideoSurface.ActualWidth:0}, playbackW={Playback.ActualWidth:0})");
+                ToggleStatsHud();
+                Check(!IsStatsHudVisible && StatsHudHost.Visibility == Visibility.Collapsed, "v10 stats HUD toggled off cleanly");
+
+                // 20.2 Mini-Player (PiP) persists playback across tab navigation
+                EnterMiniPlayer();
+                await Task.Delay(250);
+                UpdateLayout();
+                Check(IsMiniPlayerActive && Playback.ActualWidth <= 390 && Playback.ActualWidth >= 290,
+                    $"v10 Mini-Player entered compact bottom-right dock (size={Playback.ActualWidth:0}x{Playback.ActualHeight:0})");
+
+                Go(0);
+                await Task.Delay(250);
+                UpdateLayout();
+                Check(IsMiniPlayerActive && backend?.State == PlaybackState.Playing,
+                    $"v10 Mini-Player survived Go(0) navigation (state={backend?.State})");
+                SaveV10Png("v10_mini_player.png");
+
+                Go(2);
+                await Task.Delay(200);
+                UpdateLayout();
+                Check(IsMiniPlayerActive && backend?.State == PlaybackState.Playing,
+                    $"v10 Mini-Player survived Go(2) navigation (state={backend?.State})");
+
+                Width = 880;
+                Height = 560;
+                await Task.Delay(180);
+                UpdateLayout();
+                Check(Playback.ActualWidth <= 390 && Playback.ActualHeight <= ActualHeight * 0.52,
+                    $"v10 Mini-Player resized cleanly at 880x560 (pip={Playback.ActualWidth:0}x{Playback.ActualHeight:0})");
+
+                Width = 1360;
+                Height = 900;
+                await Task.Delay(150);
+                ExitMiniPlayer();
+                await Task.Delay(220);
+                UpdateLayout();
+                Check(!IsMiniPlayerActive && VideoSurface.ActualWidth > 500,
+                    $"v10 Mini-Player expanded back to docked player (videoW={VideoSurface.ActualWidth:0})");
+
+                SetVideoEnhancementsForTest(new VideoEnhancementSettings());
+                StopVideo();
+
+                // 20.3 Virtualized EPG Timeline Guide (real XMLTV .gz + Turkish filter + shift + direct tune)
+                var epgNowLocal = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3));
+                static string V10XmlTime(DateTimeOffset dto) => dto.ToString("yyyyMMddHHmmss +0300", System.Globalization.CultureInfo.InvariantCulture);
+                var v10Xml = $"""
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <tv>
+                      <channel id="v10.ch1"><display-name lang="tr">İstanbul Spor HD</display-name></channel>
+                      <channel id="v10.ch2"><display-name lang="tr">Belgesel TV</display-name></channel>
+                      <programme start="{V10XmlTime(epgNowLocal.AddMinutes(-20))}" stop="{V10XmlTime(epgNowLocal.AddMinutes(45))}" channel="v10.ch1">
+                        <title lang="tr">İstanbul Özel Maçı</title>
+                        <desc lang="tr">Canlı spor yayını.</desc>
+                      </programme>
+                      <programme start="{V10XmlTime(epgNowLocal.AddMinutes(45))}" stop="{V10XmlTime(epgNowLocal.AddMinutes(135))}" channel="v10.ch1">
+                        <title lang="tr">Maç Sonu Analiz</title>
+                      </programme>
+                      <programme start="{V10XmlTime(epgNowLocal.AddMinutes(-10))}" stop="{V10XmlTime(epgNowLocal.AddMinutes(60))}" channel="v10.ch2">
+                        <title lang="tr">Vahşi Doğa</title>
+                      </programme>
+                    </tv>
+                    """;
+                var v10EpgPath = System.IO.Path.Combine(dir, "v10_guide.xml.gz");
+                using (var fs = File.Create(v10EpgPath))
+                using (var gz = new GZipStream(fs, CompressionLevel.Fastest))
+                {
+                    var bytes = Encoding.UTF8.GetBytes(v10Xml);
+                    gz.Write(bytes, 0, bytes.Length);
+                }
+                var t1Uri = new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "Example", "Test1.ts")).AbsoluteUri;
+                var t2Uri = new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "Example", "Test2.ts")).AbsoluteUri;
+                items =
+                [
+                    new Media("v10-live-1", "İstanbul Spor HD", Kind.Live, t1Uri, "Spor", EpgId: "v10.ch1"),
+                    new Media("v10-live-2", "Belgesel TV", Kind.Live, t2Uri, "Belgesel", EpgId: "v10.ch2"),
+                    new Media("v10-live-3", "Rehbersiz Haber", Kind.Live, t1Uri, "Haber", EpgId: "v10.missing")
+                ];
+                RebuildSearchIndex();
+                demo = false;
+                activeEpgSources = [v10EpgPath];
+                await LoadEpgAsync(activeEpgSources, null);
+                Go(1);
+                OpenEpgTimeline();
+                await Task.Delay(250);
+                UpdateLayout();
+
+                var winCountEpg = Application.Current.Windows.Count;
+                Check(IsEpgGuideOpen && EpgTimelineForTest != null && EpgTimelineForTest.VisibleRowCount == 3 &&
+                      EpgTimelineForTest.MatchedWithEpgCount == 2 &&
+                      (winCountEpg == 1 || (ActiveEngineKindForTest == PlaybackEngineKind.LibVlc &&
+                        Application.Current.Windows.Cast<Window>().All(w => w == this || w.GetType().FullName?.Contains("ForegroundWindow") == true))),
+                    $"v10 EPG timeline opened single-window (rows={EpgTimelineForTest?.VisibleRowCount}, matched={EpgTimelineForTest?.MatchedWithEpgCount}, windows={winCountEpg})");
+                SaveV10Png("v10_epg_timeline.png");
+
+                var startBefore = EpgTimelineForTest!.WindowStartUtc;
+                EpgTimelineForTest.ShiftWindowHours(2);
+                Check(EpgTimelineForTest.WindowStartUtc == startBefore.AddHours(2), "v10 EPG timeline shifts +2h");
+                EpgTimelineForTest.JumpToNow();
+
+                EpgTimelineForTest.SetSearchForTest("istanbul ozel");
+                Check(EpgTimelineForTest.VisibleRowCount == 1, $"v10 EPG Turkish program search filtered cleanly ({EpgTimelineForTest.VisibleRowCount})");
+                EpgTimelineForTest.SetSearchForTest("");
+
+                EpgTimelineForTest.SetOnlyWithEpgForTest(true);
+                Check(EpgTimelineForTest.VisibleRowCount == 2, $"v10 EPG only-with-guide filter worked ({EpgTimelineForTest.VisibleRowCount})");
+                EpgTimelineForTest.SetOnlyWithEpgForTest(false);
+
+                Width = 880;
+                Height = 560;
+                await Task.Delay(180);
+                UpdateLayout();
+                SaveV10Png("v10_epg_timeline_narrow.png");
+
+                bool tuned = EpgTimelineForTest.TuneFirstRowForTest();
+                await WaitUntil(() => !IsEpgGuideOpen && backend?.State == PlaybackState.Playing, 5000);
+                Check(tuned && !IsEpgGuideOpen && backend?.State == PlaybackState.Playing,
+                    $"v10 EPG timeline tuned channel directly (tuned={tuned}, open={IsEpgGuideOpen}, state={backend?.State})");
+
+                // 20.4 5-language check for new labels
+                bool v10LangOk = true;
+                foreach (var lc in new[] { "en", "de", "es", "fr", "tr" })
+                {
+                    ApplyLanguage(lc, persist: false);
+                    if (string.IsNullOrWhiteSpace(StatsHudTitle.Text) ||
+                        string.IsNullOrWhiteSpace(StatsHudOptionText.Text) ||
+                        string.IsNullOrWhiteSpace(Strings.Get("epg_grid.open_btn")) ||
+                        string.IsNullOrWhiteSpace(Strings.Get("pip.enter_tip")))
+                        v10LangOk = false;
+                }
+                Check(v10LangOk, "v10 new feature pack localized across all 5 languages (en/de/es/fr/tr)");
+
+                ResetEpg();
+                Width = v10SavedW;
+                Height = v10SavedH;
+                WindowState = v10SavedState;
             }
 
             if (IsMutedForTest) MuteClick(this, new());

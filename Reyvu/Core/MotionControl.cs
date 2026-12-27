@@ -77,7 +77,12 @@ public sealed record PlaybackTelemetry(
     long DelayedFrames,
     long MistimedFrames,
     double AvSyncMs,
-    bool MotionPassActive);
+    bool MotionPassActive,
+    string VideoCodec = "",
+    string HwDec = "",
+    int VideoWidth = 0,
+    int VideoHeight = 0,
+    double EstimatedDisplayFps = 0);
 
 public sealed record MotionControlDecision(
     bool Changed,

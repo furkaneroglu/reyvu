@@ -71,7 +71,9 @@ public enum IconKind
     Layers3D,
     Signal,
     CheckBadge,
-    Pin
+    Pin,
+    PictureInPicture,
+    Activity
 }
 
 /// <summary>
@@ -206,6 +208,10 @@ public static class Icons
             "M12 2l2.4 2.4h3.4v3.4L20.2 10l-1.4 3 1.4 3-2.4 2.2v3.4h-3.4L12 24l-2.4-2.4H6.2v-3.4L3.8 16l1.4-3-1.4-3 2.4-2.2V4.4h3.4z M8.5 12.2l2.3 2.3 4.7-4.8",
         IconKind.Pin =>
             "M12 17v5 M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1z",
+        IconKind.PictureInPicture =>
+            "M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M12 12h7v5h-7z",
+        IconKind.Activity =>
+            "M2 12h4l3-7 5 14 3-7h5",
         _ => "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"
     };
 

@@ -497,10 +497,17 @@ public sealed class LibMpvBackend : IPlaybackBackend
             if (srcFps <= 0)
                 srcFps = LibMpvNative.GetPropertyDouble(_ctx, "estimated-vf-fps") ?? 0;
             double dispFps = LibMpvNative.GetPropertyDouble(_ctx, "display-fps") ?? 0;
+            double estDispFps = LibMpvNative.GetPropertyDouble(_ctx, "estimated-display-fps") ?? 0;
             long dropped = LibMpvNative.GetPropertyInt64(_ctx, "frame-drop-count") ?? 0;
             long delayed = LibMpvNative.GetPropertyInt64(_ctx, "vo-delayed-frame-count") ?? 0;
             long mistimed = LibMpvNative.GetPropertyInt64(_ctx, "mistimed-frame-count") ?? 0;
             double avsyncMs = (LibMpvNative.GetPropertyDouble(_ctx, "avsync") ?? 0) * 1000.0;
+            string codec = LibMpvNative.GetPropertyString(_ctx, "video-format") ?? "";
+            if (string.IsNullOrWhiteSpace(codec))
+                codec = LibMpvNative.GetPropertyString(_ctx, "video-codec") ?? "";
+            string hwdec = LibMpvNative.GetPropertyString(_ctx, "hwdec-current") ?? "";
+            int width = (int)(LibMpvNative.GetPropertyInt64(_ctx, "video-params/w") ?? 0);
+            int height = (int)(LibMpvNative.GetPropertyInt64(_ctx, "video-params/h") ?? 0);
             bool motionPass = false;
             if (LibMpvNative.GetPropertyNode(_ctx, "vo-passes") is Dictionary<string, object?> passes &&
                 passes.TryGetValue("motion", out var motionObj) &&
@@ -509,7 +516,9 @@ public sealed class LibMpvBackend : IPlaybackBackend
             {
                 motionPass = true;
             }
-            return new PlaybackTelemetry(srcFps, dispFps, dropped, delayed, mistimed, avsyncMs, motionPass);
+            return new PlaybackTelemetry(
+                srcFps, dispFps, dropped, delayed, mistimed, avsyncMs, motionPass,
+                codec, hwdec, width, height, estDispFps);
         }
     }
 

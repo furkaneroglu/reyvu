@@ -75,6 +75,7 @@ public partial class MainWindow
     long resume;
     bool moving, full, ended, preserveFullscreenSwitch, userPaused, updatingTrackLists, isMuted, updatingVolume;
     bool timelineDragging, soundDragging, testDragging;
+    bool miniPlayer, statsHudVisible;
     int tick;
     long cachedVodLengthMs;
     readonly object disposeLock = new();
@@ -134,6 +135,8 @@ public partial class MainWindow
         UpdateSpeedUi();
         UpdateSleepUi();
         UpdatePlayerEnhancementsUi();
+        UpdateStatsHudUiLabels();
+        UpdateEnhancementActiveBadges();
         SetPauseIcon(PauseIconState.Pause);
     }
 
@@ -460,6 +463,7 @@ public partial class MainWindow
             keepReconnectState: isReconnectAttempt,
             reusePlayer: reuse,
             forceBackgroundDispose: isReconnectAttempt);
+        if (miniPlayer) ExitMiniPlayer(restoreDockedLayout: false);
         var sessionId = Volatile.Read(ref playbackSessionId);
 
         try
@@ -553,6 +557,8 @@ public partial class MainWindow
             lastAppliedMotionActive = false;
             RefreshMonitorDisplayTarget(force: true);
             UpdatePlayerEnhancementsUi();
+            UpdateEnhancementActiveBadges();
+            UpdateStatsHud(force: statsHudVisible);
             UpdateVolumeIcon();
             timer.Start();
             motionWatchdogTimer.Start();
@@ -1021,6 +1027,7 @@ public partial class MainWindow
 
         if (current == null)
         {
+            if (miniPlayer) ExitMiniPlayer(restoreDockedLayout: false);
             if (synchronousDispose && backend != null)
             {
                 var old = backend;
@@ -1031,6 +1038,7 @@ public partial class MainWindow
             return;
         }
         if (full && !preserveFullscreen) Fullscreen();
+        if (miniPlayer && !preserveFullscreen) ExitMiniPlayer(restoreDockedLayout: false);
         timer.Stop();
         motionWatchdogTimer.Stop();
         backend?.FlushInterpolationCache();
@@ -1062,6 +1070,8 @@ public partial class MainWindow
         if (!preserveFullscreen)
         {
             Playback.Visibility = Visibility.Collapsed;
+            StatsHudHost.Visibility = Visibility.Collapsed;
+            EnhActiveBadges.Visibility = Visibility.Collapsed;
             DetailsScroll.Visibility = Visibility.Visible;
             if (!Browse.IsVisible) Scroll.Visibility = Visibility.Visible;
         }
@@ -1339,15 +1349,25 @@ public partial class MainWindow
         host.DataContext = vm;
 
         if (Playback.Children.Contains(PlayerTitle)) Playback.Children.Remove(PlayerTitle);
+        if (Playback.Children.Contains(StatsHudHost)) Playback.Children.Remove(StatsHudHost);
         if (Playback.Children.Contains(PlayerControls)) Playback.Children.Remove(PlayerControls);
 
-        // VideoSurface spans ALL 3 rows so video stays 100% fullscreen regardless of bar visibility
+        // VideoSurface spans ALL 4 rows so video stays 100% fullscreen regardless of bar/HUD visibility
         Grid.SetRow(VideoSurface, 0);
-        Grid.SetRowSpan(VideoSurface, 3);
+        Grid.SetRowSpan(VideoSurface, 4);
 
         PlayerTitle.VerticalAlignment = VerticalAlignment.Top;
         PlayerControls.VerticalAlignment = VerticalAlignment.Bottom;
+        StatsHudHost.VerticalAlignment = VerticalAlignment.Top;
+        StatsHudHost.HorizontalAlignment = HorizontalAlignment.Left;
+        StatsHudHost.Margin = new Thickness(16, 66, 16, 0);
+        StatsHudHost.CornerRadius = new CornerRadius(10);
+        StatsHudHost.BorderThickness = new Thickness(1);
+        StatsHudHost.MaxWidth = 560;
+        StatsHudHost.IsHitTestVisible = false;
+        StatsHudHost.Visibility = statsHudVisible ? Visibility.Visible : Visibility.Collapsed;
         if (!host.Children.Contains(PlayerTitle)) host.Children.Add(PlayerTitle);
+        if (!host.Children.Contains(StatsHudHost)) host.Children.Add(StatsHudHost);
         if (!host.Children.Contains(PlayerControls)) host.Children.Add(PlayerControls);
 
         if (activeEngineKind == PlaybackEngineKind.LibMpv)
@@ -1374,18 +1394,29 @@ public partial class MainWindow
         if (fullscreenOverlayHost != null)
         {
             if (fullscreenOverlayHost.Children.Contains(PlayerTitle)) fullscreenOverlayHost.Children.Remove(PlayerTitle);
+            if (fullscreenOverlayHost.Children.Contains(StatsHudHost)) fullscreenOverlayHost.Children.Remove(StatsHudHost);
             if (fullscreenOverlayHost.Children.Contains(PlayerControls)) fullscreenOverlayHost.Children.Remove(PlayerControls);
         }
 
-        Grid.SetRow(VideoSurface, 1);
+        Grid.SetRow(VideoSurface, 2);
         Grid.SetRowSpan(VideoSurface, 1);
 
         Grid.SetRow(PlayerTitle, 0);
         PlayerTitle.VerticalAlignment = VerticalAlignment.Stretch;
-        Grid.SetRow(PlayerControls, 2);
+        Grid.SetRow(StatsHudHost, 1);
+        StatsHudHost.VerticalAlignment = VerticalAlignment.Stretch;
+        StatsHudHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+        StatsHudHost.Margin = new Thickness(0);
+        StatsHudHost.CornerRadius = new CornerRadius(0);
+        StatsHudHost.BorderThickness = new Thickness(0, 0, 0, 1);
+        StatsHudHost.MaxWidth = double.PositiveInfinity;
+        StatsHudHost.IsHitTestVisible = true;
+        StatsHudHost.Visibility = statsHudVisible && current != null && !miniPlayer ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(PlayerControls, 3);
         PlayerControls.VerticalAlignment = VerticalAlignment.Stretch;
 
         if (!Playback.Children.Contains(PlayerTitle)) Playback.Children.Add(PlayerTitle);
+        if (!Playback.Children.Contains(StatsHudHost)) Playback.Children.Add(StatsHudHost);
         if (!Playback.Children.Contains(PlayerControls)) Playback.Children.Add(PlayerControls);
 
         controlsInFullscreenOverlay = false;
@@ -1404,7 +1435,8 @@ public partial class MainWindow
                 cur = VisualTreeHelper.GetParent(cur);
             }
         }
-        Fullscreen();
+        if (miniPlayer) ExitMiniPlayer();
+        else Fullscreen();
         e.Handled = true;
     }
 
@@ -1671,6 +1703,8 @@ public partial class MainWindow
             return;
         lastAppliedEnhancementPlan = plan;
         backend.ApplyVideoEnhancements(plan);
+        UpdateEnhancementActiveBadges();
+        if (statsHudVisible) UpdateStatsHud();
     }
 
     void MotionWatchdogTick(object? sender, EventArgs e)
@@ -1685,7 +1719,12 @@ public partial class MainWindow
         if (decision.Changed || lastAppliedMotionActive != decision.EffectiveEnabled || lastAppliedMotionTier != decision.EffectiveTier)
             ApplyMotionStateToBackend();
         if (decision.Changed || prevPaused != motionControl.IsTemporarilyPaused)
+        {
             UpdatePlayerEnhancementsUi();
+            UpdateEnhancementActiveBadges();
+        }
+        if (statsHudVisible)
+            UpdateStatsHud(telemetryOverride: telemetry);
     }
 
     void ApplyMotionStateToBackend(bool force = false)
@@ -1702,6 +1741,221 @@ public partial class MainWindow
         lastAppliedMotionActive = shouldEnable;
         lastAppliedMotionTier = preset.Tier;
         backend.ApplyMotionConfig(preset, shouldEnable);
+        UpdateEnhancementActiveBadges();
+    }
+
+    // === v1.0.0 Feature Pack: Mini-Player (PiP), Stats HUD (I), Active Badges ===
+
+    internal bool IsMiniPlayerActive => miniPlayer;
+    internal bool IsStatsHudVisible => statsHudVisible;
+    internal int ActiveBadgeCountForTest => EnhActiveBadges.Children.Count;
+
+    void MiniPlayerClick(object s, RoutedEventArgs e) => EnterMiniPlayer();
+    void MiniExpandClick(object s, RoutedEventArgs e) => ExitMiniPlayer();
+    void StatsHudBtnClick(object s, RoutedEventArgs e)
+    {
+        ToggleStatsHud();
+        WakeFullscreenChrome();
+    }
+
+    internal void ToggleMiniPlayer()
+    {
+        if (current == null) return;
+        if (miniPlayer) ExitMiniPlayer();
+        else EnterMiniPlayer();
+    }
+
+    internal void EnterMiniPlayer()
+    {
+        if (current == null || miniPlayer) return;
+        if (full) Fullscreen();
+        CloseTrackPopups();
+        miniPlayer = true;
+
+        // Restore underlying browse/catalog workspace behind bottom-right PiP dock
+        if (!IsEpgGuideOpen && !IsDetailsOpen)
+        {
+            if (Browse.IsVisible) DetailsScroll.Visibility = Visibility.Visible;
+            else Scroll.Visibility = Visibility.Visible;
+        }
+
+        // Compact mini-player chrome
+        PlayerTitle.Padding = new Thickness(10, 5, 4, 5);
+        PlayerTitle.BorderBrush = Theme.SpecularBorder;
+        PlayerTitle.BorderThickness = new Thickness(1, 1, 1, 1);
+        PlayerControls.Height = 36;
+        PlayerControls.BorderBrush = Theme.SpecularBorder;
+        PlayerControls.BorderThickness = new Thickness(1, 1, 1, 1);
+        MiniPlayerBtn.Visibility = Visibility.Collapsed;
+        MiniExpandBtn.Visibility = Visibility.Visible;
+        PlayerFavBtn.Visibility = Visibility.Collapsed;
+        QualityBadge.Visibility = Visibility.Collapsed;
+        EnhActiveBadges.Visibility = Visibility.Collapsed;
+        StatsHudHost.Visibility = Visibility.Collapsed;
+        PrevChannelBtn.Visibility = Visibility.Collapsed;
+        NextChannelBtn.Visibility = Visibility.Collapsed;
+        Back10Btn.Visibility = Visibility.Collapsed;
+        Fwd10Btn.Visibility = Visibility.Collapsed;
+        Sound.Visibility = Visibility.Collapsed;
+        SubtitleTrackBtn.Visibility = Visibility.Collapsed;
+        PlayerSettingsBtn.Visibility = Visibility.Collapsed;
+        LiveControls.Visibility = Visibility.Collapsed;
+        VodControls.Visibility = Visibility.Collapsed;
+
+        ApplyMiniPlayerLayout();
+        ApplyAspectToPlayer();
+        ShowToast(Strings.Get("pip.entered_toast"), IconKind.PictureInPicture, Lime);
+    }
+
+    internal void ExitMiniPlayer(bool restoreDockedLayout = true)
+    {
+        if (!miniPlayer) return;
+        miniPlayer = false;
+
+        Playback.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Playback.VerticalAlignment = VerticalAlignment.Stretch;
+        Playback.Width = double.NaN;
+        Playback.Height = double.NaN;
+        PlayerTitle.Padding = new Thickness(15, 8, 8, 8);
+        PlayerTitle.BorderBrush = Paint("#29FFFFFF");
+        PlayerTitle.BorderThickness = new Thickness(0, 0, 0, 1);
+        PlayerControls.Height = 44;
+        PlayerControls.BorderBrush = Paint("#29FFFFFF");
+        PlayerControls.BorderThickness = new Thickness(0, 1, 0, 0);
+
+        MiniPlayerBtn.Visibility = Visibility.Visible;
+        MiniExpandBtn.Visibility = Visibility.Collapsed;
+        PlayerFavBtn.Visibility = Visibility.Visible;
+        Sound.Visibility = Visibility.Visible;
+        SubtitleTrackBtn.Visibility = Visibility.Visible;
+        PlayerSettingsBtn.Visibility = Visibility.Visible;
+
+        bool isLive = current?.Kind == Kind.Live;
+        LiveControls.Visibility = isLive ? Visibility.Visible : Visibility.Collapsed;
+        VodControls.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+        Back10Btn.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+        Fwd10Btn.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+        PrevChannelBtn.Visibility = isLive ? Visibility.Visible : Visibility.Collapsed;
+        NextChannelBtn.Visibility = PrevChannelBtn.Visibility;
+        StatsHudHost.Visibility = statsHudVisible && current != null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateEnhancementActiveBadges();
+
+        if (restoreDockedLayout && current != null)
+        {
+            CloseEpgTimeline(restoreUnderlying: false);
+            CloseDetails(restoreUnderlying: false);
+            Grid.SetRow(Playback, 1);
+            Grid.SetRowSpan(Playback, 1);
+            Playback.Margin = WindowedPlaybackMargin();
+            if (!Browse.IsVisible) Scroll.Visibility = Visibility.Hidden;
+            DetailsScroll.Visibility = Visibility.Hidden;
+        }
+        ApplyAspectToPlayer();
+    }
+
+    void ApplyMiniPlayerLayout()
+    {
+        if (!miniPlayer) return;
+        var (w, h) = MiniPlayerLayout.ComputeSize(Math.Max(600, ActualWidth), Math.Max(420, ActualHeight));
+        Playback.Width = w;
+        Playback.Height = h;
+        Playback.HorizontalAlignment = HorizontalAlignment.Right;
+        Playback.VerticalAlignment = VerticalAlignment.Bottom;
+        Playback.Margin = new Thickness(0, 0, 16, 16);
+    }
+
+    internal void ToggleStatsHud()
+    {
+        statsHudVisible = !statsHudVisible;
+        StatsHudHost.Visibility = statsHudVisible && current != null && !miniPlayer
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        UpdateStatsHudUiLabels();
+        if (statsHudVisible)
+            UpdateStatsHud(force: true);
+    }
+
+    void UpdateStatsHudUiLabels()
+    {
+        if (StatsHudTitle == null) return;
+        StatsHudTitle.Text = Strings.Get("hud.title");
+        StatsHudEngineLbl.Text = Strings.Get("hud.engine_label") + ":";
+        StatsHudVideoLbl.Text = Strings.Get("hud.video_label") + ":";
+        StatsHudFpsLbl.Text = Strings.Get("hud.fps_label") + ":";
+        StatsHudSyncLbl.Text = Strings.Get("hud.sync_label") + ":";
+        StatsHudFiltersLbl.Text = Strings.Get("hud.filters_label") + ":";
+        StatsHudOptionText.Text = Strings.Get("hud.toggle_label");
+        StatsHudBtn.ToolTip = Strings.Get("hud.toggle_label");
+        StatsHudStateLabel.Text = statsHudVisible ? "ON" : Strings.Get("player.off");
+        StatsHudStateLabel.Foreground = statsHudVisible ? Lime : Paint("#B7BDCA");
+    }
+
+    void UpdateEnhancementActiveBadges()
+    {
+        if (EnhActiveBadges == null) return;
+        EnhActiveBadges.Children.Clear();
+        if (current == null || miniPlayer)
+        {
+            EnhActiveBadges.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var badges = PlaybackStatsFormatter.BuildActiveBadges(lastAppliedEnhancementPlan, motionControl, lastMonitorHz);
+        if (badges.Count == 0)
+        {
+            EnhActiveBadges.Visibility = Visibility.Collapsed;
+            return;
+        }
+        foreach (var b in badges)
+        {
+            string hex = b.Tone switch
+            {
+                BadgeTone.Lime => "#BDF574",
+                BadgeTone.Cyan => "#38BDF8",
+                BadgeTone.Gold => "#EDC58E",
+                BadgeTone.Amber => "#F6C453",
+                _ => "#AEB4C4"
+            };
+            var c = (Color)ColorConverter.ConvertFromString(hex)!;
+            var pill = new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5, 1.5, 5, 1.5),
+                Margin = new Thickness(0, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Color.FromArgb(34, c.R, c.G, c.B)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(92, c.R, c.G, c.B)),
+                BorderThickness = new Thickness(1),
+                ToolTip = b.Tooltip,
+                Child = new TextBlock
+                {
+                    Text = b.Label,
+                    FontSize = 9.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = Theme.Paint(hex)
+                }
+            };
+            EnhActiveBadges.Children.Add(pill);
+        }
+        EnhActiveBadges.Visibility = Visibility.Visible;
+    }
+
+    void UpdateStatsHud(bool force = false, PlaybackTelemetry? telemetryOverride = null)
+    {
+        if ((!statsHudVisible && !force) || StatsHudEngine == null) return;
+        var tel = telemetryOverride ?? backend?.ReadTelemetry();
+        var snap = PlaybackStatsFormatter.Format(
+            activeEngineKind,
+            usedFallbackEngine,
+            tel,
+            lastAppliedEnhancementPlan,
+            motionControl,
+            lastMonitorHz,
+            lastMonitorHdrStatus);
+        StatsHudEngine.Text = snap.EngineLine;
+        StatsHudVideo.Text = snap.VideoLine;
+        StatsHudFps.Text = snap.FpsLine;
+        StatsHudSync.Text = snap.SyncLine;
+        StatsHudFilters.Text = snap.FiltersLine;
     }
 
     internal void SetMotionInterpolationEnabledForTest(bool enabled)
@@ -1772,7 +2026,10 @@ public partial class MainWindow
             Motion.FadeIn(PlayerControls, 150);
         }
         VideoSurface.Margin = new Thickness(0);
-        Playback.Margin = full ? new Thickness(0) : WindowedPlaybackMargin();
+        if (miniPlayer)
+            ApplyMiniPlayerLayout();
+        else
+            Playback.Margin = full ? new Thickness(0) : WindowedPlaybackMargin();
         var cursor = full && !show ? Cursors.None : null;
         Playback.Cursor = cursor;
         if (fullscreenOverlayHost != null)
@@ -1782,6 +2039,7 @@ public partial class MainWindow
     void Fullscreen()
     {
         if (!full && current == null) return;
+        if (miniPlayer) ExitMiniPlayer(restoreDockedLayout: true);
         CloseTrackPopups();
         full = !full;
         if (full)
@@ -1869,6 +2127,7 @@ public partial class MainWindow
             UpdateFullscreenButtonText();
             FullIconHost.Content = Icons.Create(IconKind.Maximize, 14, Brushes.White);
             ApplyFullscreenChromeVisibility();
+            UpdateEnhancementActiveBadges();
             Activate();
 
             // Force native video HwndHost to resync its child HWND after DWM/WindowChrome settles
@@ -1964,8 +2223,10 @@ public partial class MainWindow
         {
             if (IsTrackMenuOpen) DismissPlayerMenu();
             else if (full) Fullscreen();
-            else if (current != null) StopClick(this, e);
+            else if (IsEpgGuideOpen) CloseEpgTimeline();
             else if (IsDetailsOpen) CloseDetails();
+            else if (miniPlayer && current != null) ExitMiniPlayer();
+            else if (current != null) StopClick(this, e);
             else if (Search.Text.Length > 0) { Search.Clear(); Keyboard.ClearFocus(); }
             else if (ChannelSearch.IsKeyboardFocused && ChannelSearch.Text.Length > 0) { ChannelSearch.Clear(); Keyboard.ClearFocus(); }
             else if (tab != 0) Go(0);
@@ -1982,6 +2243,13 @@ public partial class MainWindow
             return;
         }
         if (typingInInput) return;
+        if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.G && !full && (tab == 1 || IsEpgGuideOpen))
+        {
+            if (IsEpgGuideOpen) CloseEpgTimeline();
+            else OpenEpgTimeline();
+            e.Handled = true;
+            return;
+        }
         if (IsTrackMenuOpen && e.Key is Key.Space or Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right)
             return;
         if (e.Key == Key.Enter && Rows.IsKeyboardFocusWithin && SelectedBrowseMedia() is Media selected)
@@ -1997,6 +2265,8 @@ public partial class MainWindow
             case Key.Space: PauseClick(this, e); break;
             case Key.F: Fullscreen(); break;
             case Key.M: MuteClick(this, e); break;
+            case Key.P: ToggleMiniPlayer(); break;
+            case Key.I: ToggleStatsHud(); break;
             case Key.Back:
                 if (current.Kind == Kind.Live && previousLiveChannel != null) ReturnToPreviousLiveChannel();
                 break;

@@ -765,6 +765,9 @@ public partial class MainWindow
             (IconKind.VolumeMute, Strings.Get("shortcuts.mute"), "M"),
             (IconKind.SkipForward10, Strings.Get("shortcuts.seek"), "←   →"),
             (IconKind.LiveTv, Strings.Get("shortcuts.switch_channel"), "↑   ↓"),
+            (IconKind.PictureInPicture, Strings.Get("shortcuts.pip"), "P"),
+            (IconKind.Activity, Strings.Get("shortcuts.hud"), "I"),
+            (IconKind.Calendar, Strings.Get("shortcuts.epg_guide"), "G"),
             (IconKind.ChevronLeft, Strings.Get("shortcuts.back"), "Esc")
         ];
 
@@ -835,7 +838,8 @@ public partial class MainWindow
     void ShowDetails(Media m)
     {
         CloseAllModals();
-        if (current != null) StopVideo();
+        CloseEpgTimeline(restoreUnderlying: false);
+        if (!miniPlayer && current != null) StopVideo();
         detailReturnToBrowse = IsDetailsOpen ? detailReturnToBrowse : Browse.IsVisible;
         Scroll.Visibility = Visibility.Hidden;
         Browse.Visibility = Visibility.Hidden;
@@ -1915,7 +1919,9 @@ public partial class MainWindow
 
     void UpdateEpgIndicators()
     {
-        bool show = !demo && tab == 1 && Search.Text.Trim().Length == 0;
+        bool onLive = tab == 1 && Search.Text.Trim().Length == 0;
+        bool show = !demo && onLive;
+        EpgGuideBtn.Visibility = onLive ? Visibility.Visible : Visibility.Collapsed;
         EpgRefreshBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         EpgRefreshBtn.IsEnabled = !epgLoading;
         EpgStatusBar.Visibility = show && !string.IsNullOrWhiteSpace(epgStatusText) ? Visibility.Visible : Visibility.Collapsed;
@@ -1929,6 +1935,8 @@ public partial class MainWindow
     void RefreshEpgUi()
     {
         UpdateEpgIndicators();
+        if (IsEpgGuideOpen)
+            epgTimelineView?.Refresh();
         if (Browse.IsVisible)
         {
             RefreshChannelRowSubtitles();

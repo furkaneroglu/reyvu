@@ -42,7 +42,7 @@
           <Image Source="Assets/reyvu-icon.png" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
           <TextBlock Text="reyvu" FontSize="20" FontWeight="Bold" Margin="8,-2,0,0" VerticalAlignment="Center"/>
           <Border Background="#24BDF574" BorderBrush="#4ABDF574" BorderThickness="1" CornerRadius="99" Padding="7,1.5" Margin="8,1,0,0" VerticalAlignment="Center">
-            <TextBlock Text="v1.0 RC2" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
+            <TextBlock Text="v1.0 RC3" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
           </Border>
         </StackPanel>
 
@@ -181,6 +181,8 @@
               <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="2,0,2,8">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Name="EpgGuideBtn" Click="EpgGuideClick" Style="{StaticResource IconButton}"
+                            Width="28" Height="28" Margin="0,0,4,0" Visibility="Collapsed" ToolTip="EPG Zaman Çizelgesi Rehberi (G)"/>
                     <Button Name="EpgRefreshBtn" Click="RefreshEpgClick" Style="{StaticResource IconButton}"
                             Width="28" Height="28" Margin="0,0,6,0" Visibility="Collapsed" ToolTip="Yayın rehberini yenile"/>
                     <Border Background="#2CFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,2" VerticalAlignment="Center">
@@ -291,14 +293,18 @@
               <StackPanel Name="InlineDetailHost" Margin="26,8,26,34" MaxWidth="1120" HorizontalAlignment="Stretch"/>
             </ScrollViewer>
           </Grid>
+
+          <!-- In-Window Virtualized EPG Timeline Guide -->
+          <Grid Name="EpgGuideLayer" Visibility="Collapsed" Background="Transparent"/>
         </Grid>
       </Grid>
     </Grid>
 
-    <!-- Floating Liquid Glass Playback Overlay (Windowed in Row 1 Col 1, or True Fullscreen Spanning Whole Window) -->
+    <!-- Floating Liquid Glass Playback Overlay (Windowed, Mini-Player PiP, or True Fullscreen Spanning Whole Window) -->
     <Grid Name="Playback" Grid.Row="1" Grid.Column="0" Visibility="Collapsed" Background="#0A0C10"
           PreviewMouseMove="PlaybackMouseMove" PreviewMouseLeftButtonDown="PlaybackMouseDown" PreviewMouseWheel="PlaybackMouseWheel">
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
@@ -308,10 +314,15 @@
               BorderBrush="#29FFFFFF" BorderThickness="0,0,0,1">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Name="EnhActiveBadges" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Collapsed"/>
             <Border Name="QualityBadge" Background="#2438BDF8" BorderBrush="#5538BDF8" BorderThickness="1" CornerRadius="4"
-                    Padding="5,2" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center">
+                    Padding="5,2" Margin="0,0,6,0" Visibility="Collapsed" VerticalAlignment="Center">
               <TextBlock Name="QualityBadgeText" Text="HD" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Cyan}"/>
             </Border>
+            <Button Name="MiniPlayerBtn" Click="MiniPlayerClick" Style="{StaticResource IconButton}" Width="34" Height="32"
+                    ToolTip="Mini oynatıcı (P)" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Button Name="MiniExpandBtn" Click="MiniExpandClick" Style="{StaticResource IconButton}" Width="30" Height="28"
+                    Visibility="Collapsed" ToolTip="Oynatıcıyı büyüt (P)" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
             <Button Name="PlayerFavBtn" Click="PlayerFavClick" Style="{StaticResource IconButton}" Width="34" Height="32"
                     ToolTip="{Binding Text, ElementName=PlayerFavLabel}" AutomationProperties.Name="{Binding Text, ElementName=PlayerFavLabel}">
               <Grid>
@@ -334,11 +345,41 @@
         </DockPanel>
       </Border>
 
-      <Grid Name="VideoSurface" Grid.Row="1" Margin="0" Background="Black">
+      <!-- Live FPS & Telemetry HUD (Toggleable with I key or Settings menu) -->
+      <Border Name="StatsHudHost" Grid.Row="1" Visibility="Collapsed"
+              Background="#DE10141E" BorderBrush="#2AFFFFFF" BorderThickness="0,0,0,1" Padding="12,6">
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Background="#20BDF574" BorderBrush="#48BDF574" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,1,9,1" VerticalAlignment="Center">
+            <TextBlock Name="StatsHudTitle" Text="CANLI İSTATİSTİKLER" FontSize="9" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
+          </Border>
+          <StackPanel Orientation="Horizontal" Margin="0,1,10,1" VerticalAlignment="Center">
+            <TextBlock Name="StatsHudEngineLbl" Text="Motor:" FontSize="10.5" Foreground="#8C94A6" Margin="0,0,3,0"/>
+            <TextBlock Name="StatsHudEngine" Text="—" FontSize="10.5" FontWeight="SemiBold" Foreground="#EAF0F8" FontFamily="Consolas"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,1,10,1" VerticalAlignment="Center">
+            <TextBlock Name="StatsHudVideoLbl" Text="Video:" FontSize="10.5" Foreground="#8C94A6" Margin="0,0,3,0"/>
+            <TextBlock Name="StatsHudVideo" Text="—" FontSize="10.5" FontWeight="SemiBold" Foreground="#EAF0F8" FontFamily="Consolas"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,1,10,1" VerticalAlignment="Center">
+            <TextBlock Name="StatsHudFpsLbl" Text="FPS / Hz:" FontSize="10.5" Foreground="#8C94A6" Margin="0,0,3,0"/>
+            <TextBlock Name="StatsHudFps" Text="—" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Cyan}" FontFamily="Consolas"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,1,10,1" VerticalAlignment="Center">
+            <TextBlock Name="StatsHudSyncLbl" Text="Senkron:" FontSize="10.5" Foreground="#8C94A6" Margin="0,0,3,0"/>
+            <TextBlock Name="StatsHudSync" Text="—" FontSize="10.5" FontWeight="SemiBold" Foreground="#EAF0F8" FontFamily="Consolas"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,1,4,1" VerticalAlignment="Center">
+            <TextBlock Name="StatsHudFiltersLbl" Text="Filtreler:" FontSize="10.5" Foreground="#8C94A6" Margin="0,0,3,0"/>
+            <TextBlock Name="StatsHudFilters" Text="—" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Gold}" FontFamily="Consolas"/>
+          </StackPanel>
+        </WrapPanel>
+      </Border>
+
+      <Grid Name="VideoSurface" Grid.Row="2" Margin="0" Background="Black">
         <v:VideoView Name="VlcVideo" Visibility="Collapsed" Background="Black"/>
       </Grid>
 
-      <Border Name="PlayerControls" Grid.Row="2" Height="44"
+      <Border Name="PlayerControls" Grid.Row="3" Height="44"
               Background="#13161C" BorderBrush="#29FFFFFF" BorderThickness="0,1,0,0" Padding="7,0">
         <Border.Resources>
           <Style x:Key="PlayerIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
@@ -489,6 +530,13 @@
                       <DockPanel>
                         <ContentPresenter Name="LastChannelIconHost" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,7,0"/>
                         <TextBlock Text="{Binding ToolTip, ElementName=LastChannelBtn}" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                    </Button>
+                    <Button Name="StatsHudBtn" Click="StatsHudBtnClick" Style="{StaticResource PlayerOptionButton}" ToolTip="Canlı FPS ve teknik istatistikler (I)">
+                      <DockPanel LastChildFill="True">
+                        <TextBlock Name="StatsHudStateLabel" DockPanel.Dock="Right" Text="Off" Foreground="#B7BDCA" Margin="8,0,0,0"/>
+                        <ContentPresenter Name="StatsHudIconHost" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Name="StatsHudOptionText" Text="Canlı FPS (I)" TextTrimming="CharacterEllipsis"/>
                       </DockPanel>
                     </Button>
                     <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,6"/>

@@ -1,10 +1,26 @@
-# Reyvu v1.0.0-rc.2 · Devir notları
+# Reyvu v1.0.0-rc.3 · Devir notları
 
 ## Mevcut durum
 
-`docs/Reyvu-Antigravity-Plan.md` yol haritasının **1–7. aşamalarının tamamı tamamlandı** ve **`v1.0.0-rc.2`** sürüm adayı paketlenip GitHub ön sürümü (`prerelease`) olarak yayınlanıyor (`release/Reyvu-v1.0-RC2/`, `release/Reyvu-1.0.0-rc.2-win-x64.zip`, `release/Reyvu-1.0.0-rc.2-Setup-win-x64.exe`, `release/SHA256SUMS-v1.0.0-rc.2.txt`, `THIRD-PARTY-NOTICES.md`). GitHub’daki son kararlı yayın `v0.5.0`’dır.
+**`v1.0.0-rc.3`** sürüm adayı yerel olarak derlendi, test edildi, paketlendi ve GitHub ön sürümü (`prerelease`) olarak yayınlandı (`release/Reyvu-v1.0-RC3/`, `release/Reyvu-1.0.0-rc.3-win-x64.zip`, `release/Reyvu-1.0.0-rc.3-Setup-win-x64.exe`, `release/SHA256SUMS-v1.0.0-rc.3.txt`, [Reyvu-1.0-RC3.md](Reyvu-1.0-RC3.md)). GitHub’daki son kararlı yayın `v0.5.0`’dır.
 
-> Not: `release/Reyvu-v1.0-RC1/` paketi, eski arşivler ve `%LOCALAPPDATA%\Reyvu\` kullanıcı profili korunmuştur.
+> Not: `release/Reyvu-v1.0-RC1/`, `release/Reyvu-v1.0-RC2/` paketleri, eski arşivler ve `%LOCALAPPDATA%\Reyvu\` kullanıcı profili korunmuştur.
+
+## v1.0.0-rc.3 doğrulama ve paketleme kanıtları (27 Aralık 2026)
+
+- **Sürüm & kurulum betiği:** `Reyvu/Reyvu.csproj`, `Reyvu/MainWindow.xaml` (`v1.0 RC3`) ve `installer/Reyvu.iss` `1.0.0-rc.3` olarak güncellendi; Inno Setup 7.1.1'de eskimiş `LZMAUseSeparateProcess=yes` yönergesi kaldırıldı.
+- **Derleme & xUnit:** Debug ve Release derleme **0 uyarı, 0 hata**; Debug ve Release `Reyvu.Tests` **95/95 geçti** (`0 başarısız, 0 atlanan`).
+- **WPF `Smoke.cs` (RC3 son baytlar, birincil monitöre sabitli):** **`LibMpv` 158 OK / 0 FAIL / PASS** (`50/50` medyan `70 ms`, maks `94 ms`, bellek `345→313 MB`, handle `1129→930`); **`LibVlc` geri dönüşü 140 OK / 0 FAIL / PASS** (`50/50` medyan `1032 ms`, maks `1054 ms`, bellek `296→279 MB`, handle `1430→1371`). Görsel: `v10_stats_hud.png` doğrulandı (`v1.0 RC3` rozeti + tek satırlık HUD).
+- **Paketleme & başlatma:** `release/Reyvu-v1.0-RC3/` (`DemoJpgs=0`, `ProductVersion=1.0.0-rc.3`, `RC3_LAUNCH_ALIVE=True RESPONDING=True`), ZIP (`158,9 MB`, SHA-256 `4fa4dcb7...`), Inno Setup 7.1.1 `.exe` (`101,0 MB`, SHA-256 `47075110...`), `SHA256SUMS-v1.0.0-rc.3.txt`.
+- **Not:** 30 dakikalık `libmpv` soak testi (`REYVU_SOAK=1`) **`v1.0.0-rc.2`** üzerinde koşulmuştur (`PASS`, `1800 s`); RC3'te yeniden koşulmamıştır. Ayrıntılar: [Reyvu-1.0-RC3.md](Reyvu-1.0-RC3.md).
+
+## v1.0.0 Özellik Paketi (Mini-Player PiP, EPG Zaman Çizelgesi, Canlı FPS/Filtre HUD — 27 Aralık 2026)
+
+- **Canlı FPS & Teknik İstatistik HUD (`I`) + Etkin Filtre Rozetleri:** `Reyvu/Core/PlaybackStats.cs` (`PlaybackStatsFormatter`, `ActiveEnhancementBadge`), `MotionControl.cs` / `LibMpvBackend.cs` (codec, `hwdec`, çözünürlük, `estimated-display-fps`). Oynatıcı başlığında yalnız etkin/duraklatılmış rozetler (`FSR 1`, `DEBLOCK`, `SDR→HDR`, `HDR`, `MEMC · Hz` / `MEMC · Duraklatıldı`), `I` tuşuyla veya Ayarlar menüsünden açılan tek satırlık HUD (tam ekranda overlay içinde korunur).
+- **Pencere İçi Mini-Player / PiP (`P`):** `MiniPlayerLayout` (sağ alt `296–384 × 210–286 DIP`, `880×560` uyumlu), `Go()` sekme geçişlerinde ve detay açılışında oynatmayı kesmeden sürdürür; çift tık veya `Esc`/`P`/büyüt düğmesiyle geri döner.
+- **Sanallaştırılmış EPG Zaman Çizelgesi Rehberi (`G`):** `Reyvu/Core/EpgTimeline.cs` + `Reyvu/UI/Controls/EpgTimelineView.cs` (`EpgTrackPanel` oranlı blok yerleşimi, 6 × 30 dk dilim, kırmızı Şimdi çizgisi, Türkçe kanal/program araması, `"Yalnızca rehberli"`, `±2 sa` kaydırma, doğrudan kanal açma, rehbersiz kanalda uydurma veri olmadan *"Yayın akışı verisi yok"* satırı).
+- **5 dil (`tr`/`en`/`de`/`es`/`fr`):** 31 yeni `pip.*`, `hud.*`, `epg_grid.*`, `shortcuts.*` anahtarı eklendi.
+- **Durum:** `v1.0.0-rc.3` ön sürümü olarak yayınlandı.
 
 ## Aşama 7 doğrulama kanıtları (27 Aralık 2026)
 
@@ -59,8 +75,9 @@
 | [1.0-RC1](Reyvu-1.0-RC1.md) | 44px sade oynatıcı çubuğu, ≤1150px otomatik daralan gezinme rayı, arama uyumlu son izlenenler, dizi geçmişi/favori koruması, Xtream parola güvenliği, klavye erişimli kartlar, 30 dk soak `PASS` |
 
 | [1.0-RC2](Reyvu-1.0-RC2.md) | `libmpv` (`gpu-next`+`d3d11`) + otomatik `LibVLC` geri dönüşü, canlı monitör Hz/HDR takibi, FSR 1 + `deblock` + SDR→HDR, `4 → 12` hızlı kurulum, 5 dil, `THIRD-PARTY-NOTICES.md`, 30 dk `libmpv` soak `PASS` |
+| [1.0-RC3](Reyvu-1.0-RC3.md) | Canlı FPS/Teknik İstatistik HUD (`I`) + etkin filtre rozetleri, pencere içi Mini-Player/PiP (`P`), sanallaştırılmış EPG Zaman Çizelgesi Rehberi (`G`), 31 yeni 5 dilli metin, `Smoke.cs` birincil monitör sabitlemesi |
 
-Güncel sürüm adayı `release/Reyvu-v1.0-RC2/Reyvu.exe`, kurulum dosyası `release/Reyvu-1.0.0-rc.2-Setup-win-x64.exe`, taşınabilir paket `release/Reyvu-1.0.0-rc.2-win-x64.zip`, özet dosyası `release/SHA256SUMS-v1.0.0-rc.2.txt`. Eski `release/Reyvu*` sürümleri (RC1 dahil) korunmuştur. GitHub deposundaki son kararlı sürüm `v0.5.0`, ön sürüm `v1.0.0-rc.2`'dir.
+Güncel sürüm adayı `release/Reyvu-v1.0-RC3/Reyvu.exe`, kurulum dosyası `release/Reyvu-1.0.0-rc.3-Setup-win-x64.exe`, taşınabilir paket `release/Reyvu-1.0.0-rc.3-win-x64.zip`, özet dosyası `release/SHA256SUMS-v1.0.0-rc.3.txt`. Eski `release/Reyvu*` sürümleri (RC1 ve RC2 dahil) korunmuştur. GitHub deposundaki son kararlı sürüm `v0.5.0`, son ön sürüm `v1.0.0-rc.3`'tür.
 
 ## Son rapordaki kanıtlar
 
@@ -68,10 +85,9 @@ v1.0.0-rc.1 için (27 Aralık 2026) Debug ve Release xUnit testleri **55/55**, i
 
 ## Sonraki Önerilen İşler
 
-1. **Kullanıcı RC1 gerçek IPTV kabul testi ve onay:** Masaüstündeki `Reyvu` kısayolundan gerçek kaynak, DPI ölçeği ve ikinci monitör testi; onay sonrası GitHub commit/push ve `v1.0.0-rc.1` / `v1.0.0` Release yayını.
-2. **Planlı UI/özellikler (LibVLC üzerinde):** Tam ekran sanallaştırılmış **EPG Zaman Çizelgesi Rehberi** (`EpgTimelineView`) + pencere içi **Mini-Player (PiP Dock)**.
-3. **İleride motor yeniden değerlendirmesi:** Daha olgun resmi `libplacebo` sürümü (sahne kesimi ve ikincil monitör zamanlaması çözüldüğünde) veya RIFE/Vulkan deneyi.
-4. **v2.0 mobil teknoloji ve lisans kararı:** [ROADMAP-V2-MOBIL.md](ROADMAP-V2-MOBIL.md) üzerinden `.NET MAUI` vs Tam Native vs `Flutter` seçimi ve `Reyvu.Core.csproj` ayrıştırması.
+1. **RC3 gerçek IPTV kabul testi & kararlı `v1.0.0` kararı:** Gerçek kaynak, DPI ölçeği ve farklı donanım/monitör testleri sonrası kararlı `v1.0.0` yayınına geçiş.
+2. **v2.0 mobil teknoloji ve lisans kararı:** [ROADMAP-V2-MOBIL.md](ROADMAP-V2-MOBIL.md) üzerinden `.NET MAUI` vs Tam Native vs `Flutter` seçimi ve `Reyvu.Core.csproj` ayrıştırması.
+3. **İleride motor Ar-Ge’si:** Daha olgun resmi `libplacebo` sürümü (sahne kesimi ve ikincil monitör zamanlaması çözüldüğünde) veya RIFE/Vulkan deneyi.
 
 ## Korunacak davranışlar
 
