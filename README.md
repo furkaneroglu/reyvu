@@ -3,25 +3,25 @@
 </p>
 
 <p align="center">
-  <strong>Native Windows IPTV player built with C#, .NET 10, WPF, LibVLCSharp, and SQLite.</strong><br/>
-  Fast channel zapping, true fullscreen auto-hide, XMLTV EPG, multi-track audio/subtitles, and automatic live stream recovery.
+  <strong>Native Windows IPTV player built with C#, .NET 10, WPF, libmpv (LibVLC fallback), and SQLite.</strong><br/>
+  Windows 11 Liquid Glass UI, fast channel zapping, FSR 1 upscaling, deblocking, SDR→HDR, Quick Setup, and automatic live stream recovery.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-BDF574?style=flat-square&labelColor=15171A" /></a>
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows%20x64-EDC58E?style=flat-square&labelColor=15171A" />
   <img alt="Runtime: .NET 10" src="https://img.shields.io/badge/.NET-10.0-A8ACB4?style=flat-square&labelColor=15171A" />
-  <img alt="Version: v0.5.0" src="https://img.shields.io/badge/Version-v0.5.0-BDF574?style=flat-square&labelColor=15171A" />
+  <img alt="Version: v1.0.0-rc.2" src="https://img.shields.io/badge/Version-v1.0.0--rc.2-BDF574?style=flat-square&labelColor=15171A" />
   <img alt="Languages: 5" src="https://img.shields.io/badge/Languages-TR%20%7C%20EN%20%7C%20DE%20%7C%20ES%20%7C%20FR-EDC58E?style=flat-square&labelColor=15171A" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/furkaneroglu/reyvu/releases/latest"><strong>⬇ Download Windows Installer (.exe) &amp; Portable ZIP</strong></a>
+  <a href="https://github.com/furkaneroglu/reyvu/releases"><strong>⬇ Download Windows Installer (.exe) &amp; Portable ZIP</strong></a>
 </p>
 
 ---
 
-> **Türkçe özet:** Reyvu, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Güncel sürüm **v0.5.0** (**TR / EN / DE / ES / FR** çoklu dil, Windows Setup kurulum dosyası). [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases/latest) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v0.5.0 Raporu](docs/Reyvu-Neon-0.5.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
+> **Türkçe özet:** Reyvu, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Güncel ön sürüm **v1.0.0-rc.2** (**Windows 11 Liquid Glass**, **`libmpv` + otomatik `LibVLC 3.0.24` geri dönüşü**, FSR 1 büyütme, `deblock`, SDR→HDR, deneysel MEMC, 4→12 Hızlı kurulum ve **TR / EN / DE / ES / FR** 5 dil). [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v1.0.0-rc.2 Raporu](docs/Reyvu-1.0-RC2.md) · [Lisans Bildirimleri](THIRD-PARTY-NOTICES.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
 
 ## Features
 
@@ -30,8 +30,10 @@
 - **Sources:** Local & remote **M3U / M3U8** playlists and **Xtream Codes** (`live`, `vod`, `series`, episodes) with streaming JSON parsing and gzip/deflate support.
 - **XMLTV EPG:** Local (`.xml`, `.xmltv`, `.gz`, `.xml.gz`) and HTTP(S) feeds with auto-discovery (`x-tvg-url`, `url-tvg`, Xtream `xmltv.php`), background XXE-safe streaming XML parsing, channel-key filtering for 50+ MB guides, Now/Next info, and 24h schedule panel.
 - **Scale & Responsiveness:** Virtualized channel list with lazy cached async logo loading, pre-indexed Turkish-aware search (`İ`/`I`/`ı`, diacritic-insensitive), and fast `MediaPlayer` reuse across channel switches.
-- **Playback & Recovery:**
-  - Powered by **LibVLCSharp 3.10.2** & **VideoLAN.LibVLC.Windows 3.0.24**.
+- **Playback, Video Enhancements & Recovery:**
+  - Powered by **`libmpv` (`gpu-next` + `d3d11`, `libplacebo v7.420.0`)** with automatic **`LibVLC 3.0.24`** fallback (`LibVLCSharp 3.10.2`).
+  - Independent per-feature video enhancements: **AMD FSR 1.0** upscaling (`Shaders/fsr1.glsl`), **FFmpeg `deblock`** cleanup, **SDR → HDR** inverse tone mapping (with native HDR10/HLG passthrough and separate display/Windows HDR status checks), and experimental **auto-FPS motion interpolation (MEMC)** with live monitor Hz tracking and load-based degradation.
+  - First-run **Quick Setup** copies 4 single choices into **12 independent SQLite settings** across Live TV, Movies, and Series; subsequent changes inside the player settings popup affect only the active content type.
   - True borderless fullscreen with 3-second inactivity auto-hide (guarded while dragging sliders or browsing track menus) and aspect ratio preservation.
   - Real audio & subtitle track selection (`Off` / `-1` included, Turkish ISO 639 labels).
   - Live stream automatic reconnect with bounded exponential backoff, **half-open TCP freeze detection**, manual retry button, and clean cancellation on channel switch / pause / VOD end.
@@ -92,5 +94,5 @@ $env:REYVU_GPU = "1"
 ## License
 
 - **Reyvu** is licensed under the **[GNU General Public License v3.0](LICENSE)**.
-- Third-party libraries retain their own licenses, including **LibVLC / LibVLCSharp** (LGPL-2.1+), **CommunityToolkit.Mvvm** (MIT), and **Microsoft.Data.Sqlite** (MIT).
+- Third-party components retain their own licenses (see **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**): **libmpv / FFmpeg / libplacebo** (GPL-2.0+ / LGPL-2.1+ via `zhongfly/mpv-winbuild 2026-12-26-b7b815eabe`), **LibVLC / LibVLCSharp** (LGPL-2.1+), **AMD FidelityFX FSR 1.0** (`Shaders/fsr1.glsl`, MIT), **CommunityToolkit.Mvvm** (MIT), and **Microsoft.Data.Sqlite** (MIT; SQLite Public Domain).
 - Local `Demo` artwork files from early UI prototyping are excluded from this public repository and from release packages.

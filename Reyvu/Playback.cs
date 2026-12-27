@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,19 +7,61 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using LibVLCSharp.Shared;
 using Reyvu.Core;
+using Reyvu.Playback;
+using Reyvu.UI;
 using Media = Reyvu.Core.Media;
 
 namespace Reyvu;
 
 public partial class MainWindow
 {
-    LibVLC? engine;
-    LibVLCSharp.Shared.MediaPlayer? player;
+    IPlaybackBackend? backend;
+    readonly MpvVideoHost MpvVideo = new() { Visibility = Visibility.Collapsed, Background = Brushes.Black };
+    PlaybackEngineKind activeEngineKind = PlaybackEngineKind.LibVlc;
+    bool backendTimerHooked;
+    bool usedFallbackEngine;
+    string? engineFallbackReason;
+    int lastActiveAudioId = -1;
+    int lastActiveSubtitleId = -1;
     Media? current;
+    Media? previousLiveChannel;
+    string? currentAspectRatio;
+    float currentPlaybackSpeed = 1.0f;
+    DateTime? sleepDeadlineUtc;
+    static readonly (string? Value, string LabelKey)[] AspectOptions =
+    [
+        (null, "player.aspect_auto"),
+        ("16:9", "16:9"),
+        ("4:3", "4:3"),
+        ("21:9", "21:9"),
+        ("fill", "player.aspect_fill")
+    ];
+    static readonly float[] SpeedOptions = [0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f];
+    static readonly int[] SleepMinutesOptions = [0, 15, 30, 60, 90];
+    int aspectIndex;
+    int speedIndex = 2;
+    int sleepIndex;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     readonly DispatcherTimer fullscreenPoll = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    readonly DispatcherTimer volumeOsdTimer = new() { Interval = TimeSpan.FromMilliseconds(1100) };
+    readonly DispatcherTimer motionWatchdogTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    readonly MotionPerformanceController motionControl = new();
+    string lastMonitorDevice = "";
+    int lastMonitorHz;
+    MotionQualityTier? lastAppliedMotionTier;
+    bool lastAppliedMotionActive;
+    VideoEnhancementSettings videoEnhancements = new();
+    DisplayHdrStatus lastMonitorHdrStatus = DisplayHdrStatus.Unsupported;
+    VideoEnhancementPlan? lastAppliedEnhancementPlan;
+    bool updatingEnhancementUi;
+    Grid? fullscreenOverlayHost;
+    Border? fullscreenVolumeOsd;
+    TextBlock? fullscreenVolumeText;
+    ContentPresenter? fullscreenVolumeIcon;
+    bool controlsInFullscreenOverlay;
+    bool wndProcHooked;
+    const int WM_MOUSEWHEEL = 0x020A;
     readonly FullscreenChromeState chrome = new(TimeSpan.FromSeconds(3));
     readonly PointerMotionTracker pointerTracker = new(thresholdPx: 2);
     LiveReconnectController reconnect = new();
@@ -30,9 +73,10 @@ public partial class MainWindow
     DateTime subtitlePopupClosedUtc = DateTime.MinValue;
     int playbackSessionId;
     long resume;
-    bool moving, full, ended, preserveFullscreenSwitch, userPaused, updatingTrackLists;
+    bool moving, full, ended, preserveFullscreenSwitch, userPaused, updatingTrackLists, isMuted, updatingVolume;
     bool timelineDragging, soundDragging, testDragging;
     int tick;
+    long cachedVodLengthMs;
     readonly object disposeLock = new();
     Task disposalChain = Task.CompletedTask;
     WindowState previousState = WindowState.Normal;
@@ -42,17 +86,234 @@ public partial class MainWindow
 
     void InitPlaybackHooks()
     {
+        if (!VideoSurface.Children.Contains(MpvVideo))
+            VideoSurface.Children.Insert(0, MpvVideo);
         fullscreenPoll.Tick += FullscreenPollTick;
-        HookSliderDrag(Timeline, v => timelineDragging = v);
+        motionWatchdogTimer.Tick += MotionWatchdogTick;
+        LocationChanged += (_, _) => RefreshMonitorDisplayTarget();
+        SizeChanged += (_, _) => RefreshMonitorDisplayTarget();
+        StateChanged += (_, _) => RefreshMonitorDisplayTarget();
+        DpiChanged += (_, _) => RefreshMonitorDisplayTarget();
+        if (Environment.GetEnvironmentVariable("REYVU_MOTION") == "1")
+            motionControl.SetUserEnabled(true, DateTime.UtcNow);
+        volumeOsdTimer.Tick += (_, _) =>
+        {
+            volumeOsdTimer.Stop();
+            if (fullscreenVolumeOsd != null) fullscreenVolumeOsd.Visibility = Visibility.Collapsed;
+        };
+        SourceInitialized += (_, _) =>
+        {
+            if (wndProcHooked) return;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero && HwndSource.FromHwnd(hwnd) is { } src)
+            {
+                src.AddHook(PlaybackWndProc);
+                wndProcHooked = true;
+            }
+        };
+        HookSliderDrag(Timeline, v =>
+        {
+            bool wasDragging = timelineDragging;
+            timelineDragging = v;
+            if (wasDragging && !v) CommitTimelineSeek();
+        }, onMouseUp: CommitTimelineSeek);
         HookSliderDrag(Sound, v => soundDragging = v);
+        PlayerSettingsBtn.Content = Icons.Create(IconKind.Sliders, 15, Paint("#DCE0EA"));
+
+        // Load persisted volume & mute state outside isolated smoke tests
+        if (Environment.GetEnvironmentVariable("REYVU_TEST") == null)
+        {
+            updatingVolume = true;
+            if (double.TryParse(db.GetSetting("volume"), out var savedVol))
+                Sound.Value = Math.Clamp(savedVol, 0, 100);
+            isMuted = db.GetSetting("muted") == "1";
+            updatingVolume = false;
+        }
+        UpdateVolumeIcon();
+        UpdateAspectUi();
+        UpdateSpeedUi();
+        UpdateSleepUi();
+        UpdatePlayerEnhancementsUi();
+        SetPauseIcon(PauseIconState.Pause);
     }
 
-    void HookSliderDrag(Slider slider, Action<bool> setDrag)
+    void UpdateAspectUi()
+    {
+        if (AspectLabel == null) return;
+        var opt = AspectOptions[Math.Clamp(aspectIndex, 0, AspectOptions.Length - 1)];
+        AspectLabel.Text = opt.Value is null or "fill" ? Strings.Get(opt.LabelKey) : opt.Value;
+        AspectBtn.ToolTip = Strings.Get("player.aspect_tip");
+    }
+
+    void UpdateSpeedUi()
+    {
+        if (SpeedLabel == null) return;
+        SpeedLabel.Text = currentPlaybackSpeed.ToString("0.##", CultureInfo.InvariantCulture) + "×";
+        SpeedBtn.ToolTip = Strings.Get("player.speed_tip");
+    }
+
+    void UpdateSleepUi()
+    {
+        if (SleepLabel == null) return;
+        SleepOptionLabel.Text = Strings.Get("player.sleep_tip");
+        if (sleepDeadlineUtc is DateTime dl)
+        {
+            int rem = Math.Max(1, (int)Math.Ceiling((dl - DateTime.UtcNow).TotalMinutes));
+            SleepLabel.Text = Strings.Format("player.sleep_min_fmt", rem);
+            SleepLabel.Visibility = Visibility.Visible;
+            SleepBtn.ToolTip = Strings.Format("player.sleep_active_fmt", rem);
+            SleepIconHost.Content = Icons.Create(IconKind.Moon, 14, Theme.Amber);
+        }
+        else
+        {
+            SleepLabel.Text = "";
+            SleepLabel.Visibility = Visibility.Collapsed;
+            SleepBtn.ToolTip = Strings.Get("player.sleep_tip");
+            SleepIconHost.Content = Icons.Create(IconKind.Moon, 14, Paint("#DCE0EA"));
+        }
+    }
+
+    void ApplyAspectToPlayer()
+    {
+        if (backend == null) return;
+        var opt = AspectOptions[Math.Clamp(aspectIndex, 0, AspectOptions.Length - 1)];
+        currentAspectRatio = opt.Value;
+        backend.SetAspect(opt.Value, VideoSurface.ActualWidth, VideoSurface.ActualHeight);
+    }
+
+    internal void CycleAspectRatioForTest() => AspectBtnClick(this, new());
+    internal void CycleSpeedForTest() => SpeedBtnClick(this, new());
+    internal void CycleSleepForTest() => SleepBtnClick(this, new());
+    internal string CurrentAspectLabelForTest => AspectLabel.Text;
+    internal float CurrentSpeedForTest => currentPlaybackSpeed;
+    internal bool HasSleepTimerForTest => sleepDeadlineUtc.HasValue;
+
+    void AspectBtnClick(object s, RoutedEventArgs e)
+    {
+        aspectIndex = (aspectIndex + 1) % AspectOptions.Length;
+        ApplyAspectToPlayer();
+        UpdateAspectUi();
+        ShowToast($"{Strings.Get("player.aspect_tip")}: {AspectLabel.Text}", IconKind.AspectRatio, Theme.Cyan);
+        WakeFullscreenChrome();
+    }
+
+    void SpeedBtnClick(object s, RoutedEventArgs e)
+    {
+        speedIndex = (speedIndex + 1) % SpeedOptions.Length;
+        currentPlaybackSpeed = SpeedOptions[speedIndex];
+        if (backend != null && current?.Kind != Kind.Live)
+            backend.SetRate(currentPlaybackSpeed);
+        UpdateSpeedUi();
+        ShowToast($"{Strings.Get("player.speed_tip")}: {SpeedLabel.Text}", IconKind.Gauge, Theme.Cyan);
+        WakeFullscreenChrome();
+    }
+
+    void SleepBtnClick(object s, RoutedEventArgs e)
+    {
+        sleepIndex = (sleepIndex + 1) % SleepMinutesOptions.Length;
+        int mins = SleepMinutesOptions[sleepIndex];
+        sleepDeadlineUtc = mins > 0 ? DateTime.UtcNow.AddMinutes(mins) : null;
+        UpdateSleepUi();
+        var msg = mins > 0
+            ? Strings.Format("player.sleep_active_fmt", mins)
+            : $"{Strings.Get("player.sleep_tip")}: {Strings.Get("player.sleep_off")}";
+        ShowToast(msg, IconKind.Moon, mins > 0 ? Theme.Amber : Theme.Dim);
+        WakeFullscreenChrome();
+    }
+
+    void LastChannelClick(object s, RoutedEventArgs e) => ReturnToPreviousLiveChannel();
+
+    void ReturnToPreviousLiveChannel()
+    {
+        if (previousLiveChannel == null) return;
+        var target = previousLiveChannel;
+        preserveFullscreenSwitch = full;
+        try
+        {
+            if (Browse.IsVisible && currentRows.Count > 0)
+            {
+                int idx = currentRows.FindIndex(r => r.Media.Id == target.Id);
+                if (idx >= 0) { Rows.SelectedIndex = idx; if (!full) Rows.ScrollIntoView(Rows.SelectedItem); return; }
+            }
+            Start(target, preserveFullscreen: full);
+        }
+        finally
+        {
+            preserveFullscreenSwitch = false;
+        }
+    }
+
+    void TimelineMouseMove(object s, MouseEventArgs e)
+    {
+        if (current?.Kind == Kind.Live || cachedVodLengthMs <= 0 || Timeline.ActualWidth <= 0)
+        {
+            TimelineHoverPopup.IsOpen = false;
+            return;
+        }
+        var pt = e.GetPosition(Timeline);
+        double ratio = Math.Clamp(pt.X / Timeline.ActualWidth, 0.0, 1.0);
+        long ms = (long)(cachedVodLengthMs * ratio);
+        TimelineHoverText.Text = TimeSpan.FromMilliseconds(ms).ToString(@"hh\:mm\:ss");
+        TimelineHoverPopup.HorizontalOffset = Math.Clamp(pt.X - 28, 0, Math.Max(0, Timeline.ActualWidth - 56));
+        TimelineHoverPopup.IsOpen = true;
+    }
+
+    void TimelineMouseLeave(object s, MouseEventArgs e)
+    {
+        TimelineHoverPopup.IsOpen = false;
+    }
+
+    enum PauseIconState { Play, Pause, Replay }
+
+    void SetPauseIcon(PauseIconState state)
+    {
+        PauseButton.Content = state switch
+        {
+            PauseIconState.Play => Icons.Create(IconKind.PlayFilled, 16, Theme.LimeInk, filled: true),
+            PauseIconState.Replay => Icons.Create(IconKind.Replay, 16, Theme.LimeInk, strokeThickness: 2.2),
+            _ => Icons.Create(IconKind.Pause, 15, Theme.LimeInk, filled: true)
+        };
+    }
+
+    void UpdateVolumeIcon()
+    {
+        if (MuteBtn == null || Sound == null) return;
+        var icon = isMuted || Sound.Value <= 0
+            ? IconKind.VolumeMute
+            : Sound.Value < 50
+                ? IconKind.VolumeLow
+                : IconKind.VolumeHigh;
+        var brush = isMuted || Sound.Value <= 0 ? Theme.Coral : Theme.Paint("#D8DCE6");
+        MuteBtn.Content = Icons.Create(icon, 16, brush);
+    }
+
+    void PersistAudioSettings()
+    {
+        if (db == null || Environment.GetEnvironmentVariable("REYVU_TEST") != null) return;
+        db.SetSetting("volume", ((int)Sound.Value).ToString());
+        db.SetSetting("muted", isMuted ? "1" : "0");
+    }
+
+    void CommitTimelineSeek()
+    {
+        if (moving || backend?.IsSeekable != true || current?.Kind == Kind.Live) return;
+        motionControl.BeginTransitionFlush(DateTime.UtcNow);
+        backend.FlushInterpolationCache();
+        lastAppliedMotionActive = false;
+        backend.Position = Math.Clamp(Timeline.Value / 1000.0, 0.0, 1.0);
+    }
+
+    void HookSliderDrag(Slider slider, Action<bool> setDrag, Action? onMouseUp = null)
     {
         slider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) => { setDrag(true); SyncFullscreenDragState(); }));
         slider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) => { setDrag(false); SyncFullscreenDragState(); }));
         slider.PreviewMouseLeftButtonDown += (_, _) => { setDrag(true); SyncFullscreenDragState(); };
-        slider.PreviewMouseLeftButtonUp += (_, _) => { setDrag(false); SyncFullscreenDragState(); };
+        slider.PreviewMouseLeftButtonUp += (_, _) =>
+        {
+            setDrag(false);
+            onMouseUp?.Invoke();
+            SyncFullscreenDragState();
+        };
         slider.LostMouseCapture += (_, _) => { setDrag(false); SyncFullscreenDragState(); };
     }
 
@@ -78,90 +339,122 @@ public partial class MainWindow
 
     void CloseTrackPopups()
     {
+        TimelineHoverPopup.IsOpen = false;
         if (AudioPopup.IsOpen) AudioPopup.IsOpen = false;
         if (SubtitlePopup.IsOpen) SubtitlePopup.IsOpen = false;
         SyncFullscreenMenuState();
     }
 
-    Thickness WindowedPlaybackMargin() =>
-        Browse.IsVisible ? new Thickness(292, 68, 0, 0) : new Thickness(0, 68, 0, 0);
-
-    void EnqueuePlayerDisposal(LibVLCSharp.Shared.MediaPlayer oldPlayer)
+    Thickness WindowedPlaybackMargin()
     {
-        lock (disposeLock)
+        double railW = RailCol.Width.Value;
+        double left = Browse.IsVisible ? railW + 300 : railW;
+        return new Thickness(left, 54, 0, 0);
+    }
+
+    void SetVideoSurfaceVisibleForModal(bool visible)
+    {
+        var vis = visible ? Visibility.Visible : Visibility.Hidden;
+        VideoSurface.Visibility = vis;
+        if (activeEngineKind == PlaybackEngineKind.LibMpv)
+            MpvVideo.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+        else
+            VlcVideo.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    void SyncActiveVideoHostVisibility()
+    {
+        if (activeEngineKind == PlaybackEngineKind.LibMpv)
         {
-            disposalChain = disposalChain.ContinueWith(_ =>
-            {
-                try { oldPlayer.Stop(); } catch { }
-                try { oldPlayer.Dispose(); } catch { }
-            }, TaskScheduler.Default);
+            VlcVideo.Visibility = Visibility.Collapsed;
+            MpvVideo.Visibility = videoHiddenForModal ? Visibility.Hidden : Visibility.Visible;
+        }
+        else
+        {
+            MpvVideo.Visibility = Visibility.Collapsed;
+            VlcVideo.Visibility = videoHiddenForModal ? Visibility.Hidden : Visibility.Visible;
         }
     }
 
-    LibVLCSharp.Shared.MediaPlayer EnsurePlayer()
+    IPlaybackBackend EnsureBackend()
     {
-        if (engine == null)
+        if (!backendTimerHooked)
         {
-            LibVLCSharp.Shared.Core.Initialize();
-            engine = new LibVLC(
-                Environment.GetEnvironmentVariable("REYVU_GPU") == "1" ? "--avcodec-hw=any" : "--avcodec-hw=none",
-                "--avcodec-threads=1",
-                "--no-video-title-show",
-                "--no-snapshot-preview",
-                "--no-video-on-top",
-                "--mouse-hide-timeout=3000");
             timer.Tick += Tick;
+            backendTimerHooked = true;
         }
-        if (player == null)
+        if (backend != null) return backend;
+
+        string mpvDllPath = "";
+        bool mpvAvailable = LibMpvNative.TryResolveDllPath(out mpvDllPath);
+        var preferred = PlaybackBackendSelector.ResolvePreferredEngine(
+            Environment.GetEnvironmentVariable("REYVU_ENGINE"),
+            mpvAvailable);
+
+        var created = PlaybackBackendSelector.CreateWithFallback(
+            preferred,
+            () =>
+            {
+                activeEngineKind = PlaybackEngineKind.LibMpv;
+                SyncActiveVideoHostVisibility();
+                if (Playback.Visibility != Visibility.Visible)
+                {
+                    Playback.Visibility = Visibility.Visible;
+                }
+                UpdateLayout();
+                var hwnd = MpvVideo.EnsureVideoHwnd();
+                return new LibMpvBackend(hwnd, mpvDllPath);
+            },
+            () =>
+            {
+                activeEngineKind = PlaybackEngineKind.LibVlc;
+                SyncActiveVideoHostVisibility();
+                UpdateLayout();
+                return new LibVlcBackend(VlcVideo);
+            },
+            out usedFallbackEngine,
+            out engineFallbackReason);
+
+        activeEngineKind = created.EngineKind;
+        motionControl.SetBackendSupported(created.SupportsMotionInterpolation);
+        SyncActiveVideoHostVisibility();
+        WireBackendEvents(created);
+        backend = created;
+        RefreshMonitorDisplayTarget(force: true);
+        return backend;
+    }
+
+    void WireBackendEvents(IPlaybackBackend target)
+    {
+        target.EncounteredError += reason =>
         {
-            player = new(engine)
-            {
-                EnableHardwareDecoding = Environment.GetEnvironmentVariable("REYVU_GPU") == "1",
-                EnableKeyInput = false,
-                EnableMouseInput = false,
-                AspectRatio = null,
-                Scale = 0
-            };
-            player.EncounteredError += (_, _) =>
-            {
-                var sid = Volatile.Read(ref playbackSessionId);
-                Dispatcher.BeginInvoke(() => OnPlayerFailureEvent(sid, Strings.Get("reconnect.error")));
-            };
-            player.EndReached += (_, _) =>
-            {
-                var sid = Volatile.Read(ref playbackSessionId);
-                Dispatcher.BeginInvoke(() => OnPlayerEndedEvent(sid));
-            };
-            player.Playing += (_, _) =>
-            {
-                var sid = Volatile.Read(ref playbackSessionId);
-                Dispatcher.BeginInvoke(() => OnPlayerTracksMaybeChanged(sid));
-            };
-            player.ESAdded += (_, _) =>
-            {
-                var sid = Volatile.Read(ref playbackSessionId);
-                Dispatcher.BeginInvoke(() => OnPlayerTracksMaybeChanged(sid));
-            };
-            player.ESDeleted += (_, _) =>
-            {
-                var sid = Volatile.Read(ref playbackSessionId);
-                Dispatcher.BeginInvoke(() => OnPlayerTracksMaybeChanged(sid));
-            };
-            player.ESSelected += (_, _) =>
-            {
-                var sid = Volatile.Read(ref playbackSessionId);
-                Dispatcher.BeginInvoke(() => OnPlayerTracksMaybeChanged(sid));
-            };
-            Video.MediaPlayer = player;
-        }
-        return player;
+            var sid = Volatile.Read(ref playbackSessionId);
+            Dispatcher.BeginInvoke(() => OnPlayerFailureEvent(sid, string.IsNullOrWhiteSpace(reason) ? Strings.Get("reconnect.error") : reason));
+        };
+        target.EndReached += () =>
+        {
+            var sid = Volatile.Read(ref playbackSessionId);
+            Dispatcher.BeginInvoke(() => OnPlayerEndedEvent(sid));
+        };
+        target.Playing += () =>
+        {
+            var sid = Volatile.Read(ref playbackSessionId);
+            Dispatcher.BeginInvoke(() => OnPlayerTracksMaybeChanged(sid));
+        };
+        target.TracksChanged += () =>
+        {
+            var sid = Volatile.Read(ref playbackSessionId);
+            Dispatcher.BeginInvoke(() => OnPlayerTracksMaybeChanged(sid));
+        };
     }
 
     void Start(Media m, bool preserveFullscreen = false, bool isReconnectAttempt = false)
     {
         bool keepFull = preserveFullscreen && full;
         bool wasHealthy = reconnect.Phase == ReconnectPhase.Idle;
-        bool reuse = !isReconnectAttempt && player != null && wasHealthy;
+        bool reuse = !isReconnectAttempt && backend != null && wasHealthy;
+        if (!isReconnectAttempt && m.Kind == Kind.Live && current?.Kind == Kind.Live && current.Id != m.Id)
+            previousLiveChannel = current;
         StopVideo(
             preserveFullscreen: keepFull,
             keepReconnectState: isReconnectAttempt,
@@ -171,8 +464,28 @@ public partial class MainWindow
 
         try
         {
-            var mp = EnsurePlayer();
-            if (Video.MediaPlayer != mp) Video.MediaPlayer = mp;
+            if (keepFull)
+            {
+                Grid.SetRow(Playback, 0);
+                Grid.SetRowSpan(Playback, 2);
+                Playback.Margin = new Thickness(0);
+                Playback.Background = Brushes.Black;
+                Playback.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                bool side = Browse.IsVisible;
+                Grid.SetRow(Playback, 1);
+                Grid.SetRowSpan(Playback, 1);
+                Playback.Background = Paint("#0A0C10");
+                Playback.Margin = WindowedPlaybackMargin();
+                Playback.Visibility = Visibility.Visible;
+                if (!side) Scroll.Visibility = Visibility.Hidden;
+                DetailsScroll.Visibility = Visibility.Hidden;
+            }
+
+            var mp = EnsureBackend();
+            SyncActiveVideoHostVisibility();
 
             current = m;
             ended = false;
@@ -185,52 +498,64 @@ public partial class MainWindow
             else
                 reconnect.MarkAttemptStarted(nowUtc);
 
-            resume = m.Kind == Kind.Live ? 0 : db.Position(m.Id);
+            resume = m.Kind == Kind.Live || db.IsCompleted(m.Id) ? 0 : db.Position(m.Id);
+            cachedVodLengthMs = 0;
             vm.NowPlaying = m.Title;
             UpdateNowPlayingSubtitle();
             vm.Status = isReconnectAttempt
                 ? reconnect.FormatStatus(nowUtc)
                 : (m.Kind == Kind.Live ? Strings.Get("player.connecting") : Strings.Get("player.loading"));
-            PauseButton.Content = "Ⅱ";
+            SetPauseIcon(PauseIconState.Pause);
             bool isLive = m.Kind == Kind.Live;
-            Timeline.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+            LiveControls.Visibility = isLive ? Visibility.Visible : Visibility.Collapsed;
+            VodControls.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+            Timeline.Value = 0;
             Back10Btn.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
             Fwd10Btn.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
-            LiveBadge.Visibility = isLive ? Visibility.Visible : Visibility.Collapsed;
+            SpeedBtn.Visibility = isLive ? Visibility.Collapsed : Visibility.Visible;
+            PrevChannelBtn.Visibility = isLive ? Visibility.Visible : Visibility.Collapsed;
+            NextChannelBtn.Visibility = PrevChannelBtn.Visibility;
+            PrevChannelBtn.IsEnabled = Rows.Items.Count > 1;
+            NextChannelBtn.IsEnabled = PrevChannelBtn.IsEnabled;
+            LastChannelBtn.Visibility = isLive && previousLiveChannel != null ? Visibility.Visible : Visibility.Collapsed;
+            QualityBadge.Visibility = Visibility.Collapsed;
             RetryBtn.Visibility = isReconnectAttempt ? Visibility.Visible : Visibility.Collapsed;
             ResetTracksUi();
             UpdatePlayerFavButton();
 
             if (keepFull)
             {
-                Grid.SetColumn(Playback, 0);
-                Grid.SetColumnSpan(Playback, 2);
-                Playback.Margin = new Thickness(0);
-                Playback.Background = Brushes.Black;
-                Playback.Visibility = Visibility.Visible;
                 chrome.NotifyActivity(nowUtc);
                 ApplyFullscreenChromeVisibility();
             }
-            else
-            {
-                bool side = Browse.IsVisible;
-                Grid.SetColumn(Playback, 1);
-                Grid.SetColumnSpan(Playback, 1);
-                Playback.Background = Paint("#0E1013");
-                Playback.Margin = WindowedPlaybackMargin();
-                Playback.Visibility = Visibility.Visible;
-                if (!side) Scroll.Visibility = Visibility.Hidden;
-                DetailsScroll.Visibility = Visibility.Hidden;
-            }
 
-            using var media = new LibVLCSharp.Shared.Media(engine!, new Uri(m.Url));
-            media.AddOption(":network-caching=1000");
-            if (!mp.Play(media)) throw new InvalidOperationException("LibVLC play returned false.");
-            mp.Volume = (int)Sound.Value;
-            mp.AspectRatio = null;
-            mp.Scale = 0;
-            MuteBtn.Content = "\uE767";
+            var openOpts = new PlaybackOpenOptions(
+                Url: m.Url,
+                IsLive: isLive,
+                NetworkCachingMs: 1000,
+                AspectRatio: AspectOptions[Math.Clamp(aspectIndex, 0, AspectOptions.Length - 1)].Value,
+                ViewportWidth: VideoSurface.ActualWidth,
+                ViewportHeight: VideoSurface.ActualHeight,
+                Rate: isLive ? 1.0f : currentPlaybackSpeed,
+                Volume: (int)Sound.Value,
+                Mute: isMuted);
+
+            if (!mp.Open(openOpts))
+                throw new InvalidOperationException($"{mp.EngineKind} Open returned false.");
+
+            var kindPrefs = enhancementPrefs.GetForKind(m.Kind);
+            if (!enhancementPrefs.IsSetupCompleted && Environment.GetEnvironmentVariable("REYVU_MOTION") == "1")
+                kindPrefs = kindPrefs with { Motion = true };
+            videoEnhancements = kindPrefs;
+            motionControl.SetUserEnabled(kindPrefs.Motion, nowUtc);
+            motionControl.BeginTransitionFlush(nowUtc);
+            mp.FlushInterpolationCache();
+            lastAppliedMotionActive = false;
+            RefreshMonitorDisplayTarget(force: true);
+            UpdatePlayerEnhancementsUi();
+            UpdateVolumeIcon();
             timer.Start();
+            motionWatchdogTimer.Start();
             RefreshPlayingIndicators();
             _ = sessionId;
         }
@@ -268,8 +593,10 @@ public partial class MainWindow
 
     void OnPlayerTracksMaybeChanged(int sessionId)
     {
-        if (sessionId != playbackSessionId || player == null || current == null) return;
+        if (sessionId != playbackSessionId || backend == null || current == null) return;
         RefreshTracks();
+        ApplyVideoEnhancementsToBackend();
+        UpdatePlayerEnhancementsUi();
     }
 
     void OnPlayerFailureEvent(int sessionId, string reason)
@@ -290,7 +617,7 @@ public partial class MainWindow
     void OnPlayerEndedEvent(int sessionId)
     {
         if (sessionId != Volatile.Read(ref playbackSessionId) || current == null) return;
-        if (player != null && player.State is VLCState.Opening or VLCState.Buffering or VLCState.Playing)
+        if (backend != null && backend.State is PlaybackState.Opening or PlaybackState.Buffering or PlaybackState.Playing)
             return;
         if (current.Kind == Kind.Live && !userPaused)
         {
@@ -304,11 +631,16 @@ public partial class MainWindow
 
     void HandleVodEnded()
     {
-        if (current == null) return;
+        if (current == null || ended) return;
         ended = true;
-        db.Record(current.Id, 0, Math.Max(0, player?.Length ?? 0));
+        long length = backend?.LengthMs ?? 0;
+        if (length <= 0) length = cachedVodLengthMs;
+        if (length <= 0) length = db.Duration(current.Id);
+        if (current.SeriesId.Length > 0) db.Record(current.SeriesId, 0);
+        db.Record(current.Id, length, length, current.SeriesId);
+        Timeline.Value = length > 0 ? Timeline.Maximum : 0;
         vm.Status = Strings.Get("player.ended");
-        PauseButton.Content = "↻";
+        SetPauseIcon(PauseIconState.Replay);
         RetryBtn.Visibility = Visibility.Collapsed;
         timer.Stop();
     }
@@ -365,25 +697,26 @@ public partial class MainWindow
         reconnectCts = null;
     }
 
-    long ReadProgressCounter()
-    {
-        try
-        {
-            using var m = player?.Media;
-            if (m == null) return 0;
-            var st = m.Statistics;
-            return Math.Max(0L, st.DecodedVideo) + Math.Max(0L, st.DecodedAudio) + Math.Max(0L, st.DemuxReadBytes);
-        }
-        catch
-        {
-            return 0;
-        }
-    }
+    long ReadProgressCounter() => backend?.ReadProgressCounter() ?? 0;
 
     void Tick(object? sender, EventArgs args)
     {
         if (current == null) return;
         var nowUtc = DateTime.UtcNow;
+
+        if (sleepDeadlineUtc is DateTime dl)
+        {
+            if (nowUtc >= dl)
+            {
+                sleepDeadlineUtc = null;
+                sleepIndex = 0;
+                UpdateSleepUi();
+                StopClick(this, new());
+                ShowToast(Strings.Get("player.sleep_triggered"), IconKind.Moon, Theme.Amber);
+                return;
+            }
+            if (tick % 15 == 0) UpdateSleepUi();
+        }
 
         if (reconnect.Phase == ReconnectPhase.WaitingRetry)
         {
@@ -399,28 +732,28 @@ public partial class MainWindow
             return;
         }
 
-        if (player == null) return;
-        var state = player.State;
+        if (backend == null) return;
+        var state = backend.State;
 
-        if (state == VLCState.Error)
+        if (state == PlaybackState.Error)
         {
             OnPlayerFailureEvent(playbackSessionId, Strings.Get("reconnect.error"));
             return;
         }
-        if (state == VLCState.Ended)
+        if (state == PlaybackState.Ended)
         {
             OnPlayerEndedEvent(playbackSessionId);
             return;
         }
-        if (state == VLCState.Paused)
+        if (state == PlaybackState.Paused)
         {
-            PauseButton.Content = "▶";
+            SetPauseIcon(PauseIconState.Play);
             if (current.Kind == Kind.Live)
                 vm.Status = Strings.Get("player.paused");
             return;
         }
 
-        if (state is VLCState.Opening or VLCState.Buffering)
+        if (state is PlaybackState.Opening or PlaybackState.Buffering)
         {
             if (current.Kind == Kind.Live && !userPaused)
             {
@@ -435,16 +768,17 @@ public partial class MainWindow
             return;
         }
 
-        if (state != VLCState.Playing) return;
+        if (state != PlaybackState.Playing) return;
 
-        var len = player.Length;
-        if (resume > 0 && player.IsSeekable && len > 0)
+        var len = backend.LengthMs;
+        if (len > 0) cachedVodLengthMs = len;
+        if (resume > 0 && backend.IsSeekable && len > 0)
         {
-            if (resume < len - 1500) player.Time = resume;
+            if (resume < len - 1500) backend.TimeMs = resume;
             resume = 0;
         }
 
-        long pos = Math.Max(0, player.Time);
+        long pos = Math.Max(0, backend.TimeMs);
         if (current.Kind == Kind.Live && !userPaused)
         {
             long progressCounter = ReadProgressCounter();
@@ -462,13 +796,19 @@ public partial class MainWindow
         if (tick % 3 == 0) RefreshTracks();
         if (tick % 25 == 0) UpdateNowPlayingSubtitle();
 
-        moving = true;
-        Timeline.Value = len > 0 ? 1000d * pos / len : 0;
-        moving = false;
-        PauseButton.Content = "Ⅱ";
-        vm.Status = current.Kind == Kind.Live
-            ? Strings.Get("player.playing_live")
-            : $"{TimeSpan.FromMilliseconds(pos):hh\\:mm\\:ss}   /   {TimeSpan.FromMilliseconds(Math.Max(0, len)):hh\\:mm\\:ss}";
+        if (!timelineDragging)
+        {
+            moving = true;
+            Timeline.Value = len > 0 ? 1000d * pos / len : 0;
+            moving = false;
+        }
+        SetPauseIcon(PauseIconState.Pause);
+        if (!timelineDragging)
+        {
+            vm.Status = current.Kind == Kind.Live
+                ? Strings.Get("player.playing_live")
+                : FormatVodPosition(pos, Math.Max(0, len));
+        }
     }
 
     void ResetTracksUi()
@@ -485,69 +825,45 @@ public partial class MainWindow
         SubtitleTrackList.SelectedIndex = 0;
         updatingTrackLists = false;
 
-        AudioTrackBtn.Content = Strings.Get("player.audio");
-        AudioTrackBtn.IsEnabled = false;
-        AudioTrackBtn.ToolTip = Strings.Get("player.audio_none_tip");
-        SubtitleTrackBtn.Content = Strings.Get("player.subtitle");
+        AudioTrackLabel.Text = Strings.Get("player.audio");
+        AudioTrackList.Visibility = Visibility.Collapsed;
+        AudioTrackUnavailable.Text = Strings.Get("player.audio_none_tip");
+        AudioTrackUnavailable.Visibility = Visibility.Visible;
+        AudioTrackHeader.ToolTip = null;
+        SubtitleTrackLabel.Text = Strings.Get("player.subtitle");
+        SubtitleActiveDot.Visibility = Visibility.Collapsed;
         SubtitleTrackBtn.IsEnabled = false;
         SubtitleTrackBtn.ToolTip = Strings.Get("player.subtitle_none_tip");
+        QualityBadge.Visibility = Visibility.Collapsed;
     }
 
     internal void RefreshTracks(bool force = false)
     {
-        if (player == null || current == null) return;
+        if (backend == null || current == null) return;
 
-        Dictionary<int, (string? Lang, string? Desc)> metaById = [];
-        try
+        var snapshot = backend.ReadTracks();
+        uint videoHeight = snapshot.VideoHeight;
+
+        if (videoHeight > 0)
         {
-            using var activeMedia = player.Media;
-            var mTracks = activeMedia?.Tracks;
-            if (mTracks != null)
-            {
-                foreach (var mt in mTracks)
-                {
-                    if (mt.TrackType is TrackType.Audio or TrackType.Text)
-                        metaById[mt.Id] = (mt.Language, mt.Description);
-                }
-            }
+            string qLabel = videoHeight >= 2100 ? "4K" : videoHeight >= 1000 ? "1080p" : videoHeight >= 700 ? "720p" : "SD";
+            QualityBadgeText.Text = qLabel;
+            var qColor = videoHeight >= 2100 ? "#F6C453" : videoHeight >= 1000 ? "#BDF574" : videoHeight >= 700 ? "#38BDF8" : "#A8ACB5";
+            var c = (Color)ColorConverter.ConvertFromString(qColor)!;
+            QualityBadgeText.Foreground = Theme.Paint(qColor);
+            var bg = new SolidColorBrush(Color.FromArgb(34, c.R, c.G, c.B)); bg.Freeze();
+            var bd = new SolidColorBrush(Color.FromArgb(90, c.R, c.G, c.B)); bd.Freeze();
+            QualityBadge.Background = bg;
+            QualityBadge.BorderBrush = bd;
+            QualityBadge.Visibility = Visibility.Visible;
         }
-        catch { }
 
-        var rawAudio = new List<RawTrackInfo>();
-        try
-        {
-            var descs = player.AudioTrackDescription;
-            if (descs != null)
-            {
-                foreach (var d in descs)
-                {
-                    metaById.TryGetValue(d.Id, out var meta);
-                    rawAudio.Add(new RawTrackInfo(d.Id, d.Name, meta.Lang, meta.Desc));
-                }
-            }
-        }
-        catch { }
-
-        var rawSubs = new List<RawTrackInfo>();
-        try
-        {
-            var descs = player.SpuDescription;
-            if (descs != null)
-            {
-                foreach (var d in descs)
-                {
-                    metaById.TryGetValue(d.Id, out var meta);
-                    rawSubs.Add(new RawTrackInfo(d.Id, d.Name, meta.Lang, meta.Desc));
-                }
-            }
-        }
-        catch { }
-
-        var builtAudio = TrackFormatting.BuildAudioTracks(rawAudio);
-        var builtSubs = TrackFormatting.BuildSubtitleTracks(rawSubs);
-        int curAudio = -1, curSub = -1;
-        try { curAudio = player.AudioTrack; } catch { }
-        try { curSub = player.Spu; } catch { }
+        var builtAudio = TrackFormatting.BuildAudioTracks(snapshot.AudioTracks);
+        var builtSubs = TrackFormatting.BuildSubtitleTracks(snapshot.SubtitleTracks);
+        int curAudio = snapshot.ActiveAudioId;
+        int curSub = snapshot.ActiveSubtitleId;
+        lastActiveAudioId = curAudio;
+        lastActiveSubtitleId = curSub;
 
         var sig = $"A:{curAudio}:{string.Join("|", builtAudio.Select(t => $"{t.Id}={t.Label}"))}#S:{curSub}:{string.Join("|", builtSubs.Select(t => $"{t.Id}={t.Label}"))}";
         if (!force && sig == lastTrackSignature) return;
@@ -563,23 +879,31 @@ public partial class MainWindow
         SubtitleTrackList.SelectedItem = subtitleTracks.FirstOrDefault(t => t.Id == curSub) ?? subtitleTracks.FirstOrDefault(t => t.IsDisabled);
         updatingTrackLists = false;
 
-        AudioTrackBtn.IsEnabled = audioTracks.Count > 0;
+        AudioTrackList.Visibility = audioTracks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AudioTrackUnavailable.Visibility = audioTracks.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        AudioTrackUnavailable.Text = Strings.Get("player.audio_none_tip");
         var activeAudioLabel = audioTracks.FirstOrDefault(t => t.Id == curAudio)?.Label;
-        AudioTrackBtn.Content = audioTracks.Count > 1 ? Strings.Format("player.audio_count", audioTracks.Count) : Strings.Get("player.audio");
-        AudioTrackBtn.ToolTip = activeAudioLabel != null ? Strings.Format("player.audio_active_tip", activeAudioLabel) : Strings.Get("player.audio_tip");
+        AudioTrackLabel.Text = audioTracks.Count > 1 ? Strings.Format("player.audio_count", audioTracks.Count) : Strings.Get("player.audio");
+        AudioTrackHeader.ToolTip = activeAudioLabel != null
+            ? Strings.Format("player.audio_active_tip", activeAudioLabel)
+            : Strings.Get(audioTracks.Count > 0 ? "player.audio_tip" : "player.audio_none_tip");
 
         int realSubCount = subtitleTracks.Count(t => !t.IsDisabled);
         SubtitleTrackBtn.IsEnabled = realSubCount > 0;
         var activeSubLabel = subtitleTracks.FirstOrDefault(t => t.Id == curSub)?.Label ?? Strings.Get("player.off");
-        SubtitleTrackBtn.Content = realSubCount > 0 && curSub >= 0 ? Strings.Get("player.subtitle_active") : Strings.Get("player.subtitle");
+        SubtitleTrackLabel.Text = Strings.Get("player.subtitle");
+        SubtitleActiveDot.Visibility = realSubCount > 0 && curSub >= 0 ? Visibility.Visible : Visibility.Collapsed;
         SubtitleTrackBtn.ToolTip = realSubCount > 0 ? Strings.Format("player.subtitle_active_tip", activeSubLabel) : Strings.Get("player.subtitle_none_tip");
     }
 
-    void AudioTrackBtnClick(object s, RoutedEventArgs e)
+    void PlayerSettingsBtnClick(object s, RoutedEventArgs e)
     {
         if (SubtitlePopup.IsOpen) SubtitlePopup.IsOpen = false;
         if ((DateTime.UtcNow - audioPopupClosedUtc).TotalMilliseconds < 180) return;
         RefreshTracks(force: true);
+        if (AudioPopupScroll != null)
+            AudioPopupScroll.MaxHeight = Math.Clamp(ActualHeight - 130, 220, 480);
+        UpdatePlayerEnhancementsUi();
         AudioPopup.IsOpen = !AudioPopup.IsOpen;
         WakeFullscreenChrome();
         SyncFullscreenMenuState();
@@ -599,6 +923,22 @@ public partial class MainWindow
     {
         WakeFullscreenChrome();
         SyncFullscreenMenuState();
+        if (sender == AudioPopup) AspectBtn.Focus();
+        else if (sender == SubtitlePopup) SubtitleTrackList.Focus();
+    }
+
+    void PlayerPopupPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        DismissPlayerMenu();
+        e.Handled = true;
+    }
+
+    void DismissPlayerMenu()
+    {
+        var launcher = AudioPopup.IsOpen ? PlayerSettingsBtn : SubtitleTrackBtn;
+        CloseTrackPopups();
+        launcher.Focus();
     }
 
     void AudioPopupClosed(object? sender, EventArgs e)
@@ -627,9 +967,8 @@ public partial class MainWindow
 
     internal bool SelectAudioTrack(int trackId)
     {
-        if (player == null) return false;
-        bool ok = false;
-        try { ok = player.SetAudioTrack(trackId); } catch { }
+        if (backend == null) return false;
+        bool ok = backend.SelectAudioTrack(trackId);
         AudioPopup.IsOpen = false;
         RefreshTracks(force: true);
         WakeFullscreenChrome();
@@ -639,9 +978,8 @@ public partial class MainWindow
 
     internal bool SelectSubtitleTrack(int trackId)
     {
-        if (player == null) return false;
-        bool ok = false;
-        try { ok = player.SetSpu(trackId); } catch { }
+        if (backend == null) return false;
+        bool ok = backend.SelectSubtitleTrack(trackId);
         SubtitlePopup.IsOpen = false;
         RefreshTracks(force: true);
         WakeFullscreenChrome();
@@ -651,10 +989,11 @@ public partial class MainWindow
 
     void Record()
     {
-        if (current != null && player != null && !ended && player.Time >= 0 && resume == 0)
+        if (current != null && backend != null && !ended && backend.TimeMs >= 0 && resume == 0)
         {
             if (current.SeriesId.Length > 0) db.Record(current.SeriesId, 0);
-            db.Record(current.Id, current.Kind == Kind.Live ? 0 : player.Time, current.Kind == Kind.Live ? 0 : Math.Max(0, player.Length));
+            db.Record(current.Id, current.Kind == Kind.Live ? 0 : backend.TimeMs,
+                current.Kind == Kind.Live ? 0 : Math.Max(0, backend.LengthMs), current.SeriesId);
         }
     }
 
@@ -674,14 +1013,18 @@ public partial class MainWindow
             userPaused = false;
         }
         CloseTrackPopups();
+        if (videoHiddenForModal)
+        {
+            videoHiddenForModal = false;
+            SetVideoSurfaceVisibleForModal(true);
+        }
 
         if (current == null)
         {
-            if (synchronousDispose && player != null)
+            if (synchronousDispose && backend != null)
             {
-                var old = player;
-                player = null;
-                Video.MediaPlayer = null;
+                var old = backend;
+                backend = null;
                 try { old.Stop(); } catch { }
                 try { old.Dispose(); } catch { }
             }
@@ -689,29 +1032,28 @@ public partial class MainWindow
         }
         if (full && !preserveFullscreen) Fullscreen();
         timer.Stop();
+        motionWatchdogTimer.Stop();
+        backend?.FlushInterpolationCache();
+        lastAppliedMotionActive = false;
         Record();
         current = null;
 
-        if (!reusePlayer && player != null)
+        if (!reusePlayer && backend != null)
         {
             if (synchronousDispose)
             {
-                var oldPlayer = player;
-                player = null;
-                Video.MediaPlayer = null;
-                try { oldPlayer.Stop(); } catch { }
-                try { oldPlayer.Dispose(); } catch { }
+                var old = backend;
+                backend = null;
+                try { old.Stop(); } catch { }
+                try { old.Dispose(); } catch { }
             }
-            else if (forceBackgroundDispose || wasReconnecting)
+            else if (backend is LibVlcBackend vlc && (forceBackgroundDispose || wasReconnecting))
             {
-                var oldPlayer = player;
-                player = null;
-                Video.MediaPlayer = null;
-                EnqueuePlayerDisposal(oldPlayer);
+                vlc.PrepareReconnectRecycle(forceBackgroundDispose: true);
             }
             else
             {
-                try { player.Stop(); } catch { }
+                try { backend.Stop(); } catch { }
             }
         }
 
@@ -756,9 +1098,9 @@ public partial class MainWindow
         {
             Start(current, preserveFullscreen: full);
         }
-        else if (player != null)
+        else if (backend != null)
         {
-            bool willPause = player.State == VLCState.Playing;
+            bool willPause = backend.State == PlaybackState.Playing;
             userPaused = willPause;
             reconnect.SetUserPaused(userPaused, DateTime.UtcNow);
             if (userPaused)
@@ -766,54 +1108,73 @@ public partial class MainWindow
                 CancelPendingReconnectTimer();
                 RetryBtn.Visibility = Visibility.Collapsed;
             }
-            player.Pause();
+            backend.TogglePause();
         }
         WakeFullscreenChrome();
     }
 
     void SeekBy(long deltaMs)
     {
-        if (player?.IsSeekable == true)
+        if (backend?.IsSeekable == true)
         {
-            long target = Math.Max(0, player.Time + deltaMs);
-            if (player.Length > 0) target = Math.Min(player.Length - 500, target);
-            player.Time = Math.Max(0, target);
+            motionControl.BeginTransitionFlush(DateTime.UtcNow);
+            backend.FlushInterpolationCache();
+            lastAppliedMotionActive = false;
+            long target = Math.Max(0, backend.TimeMs + deltaMs);
+            if (backend.LengthMs > 0) target = Math.Min(backend.LengthMs - 500, target);
+            backend.TimeMs = Math.Max(0, target);
         }
         WakeFullscreenChrome();
     }
 
     void SeekBackClick(object s, RoutedEventArgs e) => SeekBy(-10000);
     void SeekFwdClick(object s, RoutedEventArgs e) => SeekBy(10000);
+    void PrevChannelClick(object s, RoutedEventArgs e) => SwitchLiveChannel(-1);
+    void NextChannelClick(object s, RoutedEventArgs e) => SwitchLiveChannel(1);
 
     void SoundChange(object s, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (player != null)
+        if (updatingVolume || !IsLoaded) return;
+        if (backend != null)
         {
-            player.Volume = (int)e.NewValue;
-            if (player.Volume > 0 && player.Mute)
+            backend.Volume = (int)e.NewValue;
+            if (backend.Volume > 0 && isMuted)
             {
-                player.Mute = false;
-                MuteBtn.Content = "\uE767";
+                isMuted = false;
+                backend.Mute = false;
             }
         }
+        else if (e.NewValue > 0 && isMuted)
+        {
+            isMuted = false;
+        }
+        UpdateVolumeIcon();
+        PersistAudioSettings();
         WakeFullscreenChrome();
     }
 
     void MuteClick(object s, RoutedEventArgs e)
     {
-        if (player != null)
-        {
-            player.Mute = !player.Mute;
-            MuteBtn.Content = player.Mute ? "\uE74F" : "\uE767";
-        }
+        isMuted = !isMuted;
+        if (backend != null)
+            backend.Mute = isMuted;
+        UpdateVolumeIcon();
+        PersistAudioSettings();
         WakeFullscreenChrome();
     }
 
     void Scrub(object s, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (!moving && player?.IsSeekable == true)
-            player.Position = (float)(e.NewValue / 1000);
+        if (moving || current?.Kind == Kind.Live) return;
+        if (timelineDragging && cachedVodLengthMs > 0)
+        {
+            long previewMs = (long)(cachedVodLengthMs * Math.Clamp(e.NewValue / 1000.0, 0.0, 1.0));
+            vm.Status = FormatVodPosition(previewMs, cachedVodLengthMs);
+        }
     }
+
+    static string FormatVodPosition(long positionMs, long lengthMs) =>
+        $"{TimeSpan.FromMilliseconds(positionMs):hh\\:mm\\:ss} / {TimeSpan.FromMilliseconds(lengthMs):hh\\:mm\\:ss}";
 
     void PlayerFavClick(object s, RoutedEventArgs e)
     {
@@ -821,6 +1182,10 @@ public partial class MainWindow
         string targetId = current.SeriesId.Length > 0 ? current.SeriesId : current.Id;
         db.Toggle(targetId);
         UpdatePlayerFavButton();
+        bool savedNow = db.Ids(true).Contains(targetId);
+        ShowToast(Strings.Get(savedNow ? "toast.added_list" : "toast.removed_list"),
+            savedNow ? IconKind.BookmarkFilled : IconKind.Bookmark,
+            savedNow ? Theme.Amber : Theme.Dim);
         WakeFullscreenChrome();
     }
 
@@ -829,14 +1194,223 @@ public partial class MainWindow
         if (current == null) return;
         string targetId = current.SeriesId.Length > 0 ? current.SeriesId : current.Id;
         bool saved = db.Ids(true).Contains(targetId);
-        PlayerFavBtn.Content = saved ? Strings.Get("common.list_short_saved") : Strings.Get("common.list_short");
+        PlayerFavIconHost.Content = Icons.Create(
+            saved ? IconKind.BookmarkFilled : IconKind.Bookmark,
+            14,
+            saved ? Theme.Amber : Theme.Paint("#DCE0EA"));
+        PlayerFavLabel.Text = Strings.CleanLabel(saved ? "common.list_short_saved" : "common.list_short");
+        PlayerFavBtn.Foreground = saved ? Theme.Amber : Brushes.White;
     }
 
     void FullClick(object s, RoutedEventArgs e) => Fullscreen();
 
+    void UpdateFullscreenButtonText()
+    {
+        PauseButton.ToolTip = $"{Strings.Get("shortcuts.play_pause")} ({Strings.Get("shortcuts.space_key")})";
+        Full.ToolTip = full ? $"{Strings.Get("player.windowed")} (F)" : Strings.Get("player.fullscreen_tip");
+    }
+
+    IntPtr PlaybackWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_MOUSEWHEEL && current != null && Playback.Visibility == Visibility.Visible &&
+            !IsModalOpen && !IsTrackMenuOpen && IsCursorOverPlaybackSurface())
+        {
+            short wheelDelta = unchecked((short)((wParam.ToInt64() >> 16) & 0xFFFF));
+            if (wheelDelta != 0)
+            {
+                AdjustVolumeBy(wheelDelta > 0 ? 5 : -5);
+                handled = true;
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    bool IsCursorOverPlaybackSurface()
+    {
+        if (!GetCursorPos(out var pt)) return false;
+        try
+        {
+            var rel = Playback.PointFromScreen(new Point(pt.X, pt.Y));
+            return rel.X >= 0 && rel.Y >= 0 && rel.X <= Playback.ActualWidth && rel.Y <= Playback.ActualHeight;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    internal void AdjustVolumeBy(int delta)
+    {
+        double next = Math.Clamp(Math.Round(Sound.Value) + delta, 0, 100);
+        if (next > 0 && isMuted)
+        {
+            isMuted = false;
+            if (backend != null) backend.Mute = false;
+        }
+        Sound.Value = next;
+        ShowVolumeFeedback((int)next);
+    }
+
+    void ShowVolumeFeedback(int level)
+    {
+        var icon = isMuted || level <= 0 ? IconKind.VolumeMute : level < 50 ? IconKind.VolumeLow : IconKind.VolumeHigh;
+        var brush = isMuted || level <= 0 ? Theme.Coral : Lime;
+        var text = Strings.Format("player.volume_osd_fmt", level);
+        if (full && fullscreenVolumeOsd != null && fullscreenVolumeText != null && fullscreenVolumeIcon != null)
+        {
+            fullscreenVolumeIcon.Content = Icons.Create(icon, 16, brush);
+            fullscreenVolumeText.Text = text;
+            fullscreenVolumeOsd.Visibility = Visibility.Visible;
+            volumeOsdTimer.Stop();
+            volumeOsdTimer.Start();
+        }
+        else
+        {
+            ShowToast(text, icon, brush);
+        }
+    }
+
+    void PlaybackMouseWheel(object s, MouseWheelEventArgs e)
+    {
+        if (current == null || IsModalOpen) return;
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            var cur = dep;
+            while (cur != null && cur != Playback && cur != fullscreenOverlayHost)
+            {
+                if (cur is ListBox or Popup) return;
+                cur = VisualTreeHelper.GetParent(cur);
+            }
+        }
+        if (e.Delta != 0)
+        {
+            AdjustVolumeBy(e.Delta > 0 ? 5 : -5);
+            e.Handled = true;
+        }
+    }
+
+    Grid EnsureFullscreenOverlayHost()
+    {
+        if (fullscreenOverlayHost != null) return fullscreenOverlayHost;
+
+        var host = new Grid
+        {
+            // 1/255 alpha is visually invisible yet captures mouse move, double-click, and wheel over the video
+            Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
+            DataContext = vm,
+            Focusable = true
+        };
+        System.Windows.Documents.TextElement.SetForeground(host, Foreground);
+        System.Windows.Documents.TextElement.SetFontFamily(host, FontFamily);
+        host.PreviewMouseMove += PlaybackMouseMove;
+        host.PreviewMouseLeftButtonDown += PlaybackMouseDown;
+        host.PreviewMouseWheel += PlaybackMouseWheel;
+        host.PreviewKeyDown += Keys;
+
+        fullscreenVolumeIcon = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        fullscreenVolumeText = new TextBlock { FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        var osdStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        osdStack.Children.Add(fullscreenVolumeIcon);
+        osdStack.Children.Add(fullscreenVolumeText);
+        fullscreenVolumeOsd = new Border
+        {
+            Background = Paint("#E6121622"),
+            BorderBrush = Theme.SpecularBorder,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(18),
+            Padding = new Thickness(16, 9, 18, 9),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 86, 0, 0),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+            Child = osdStack
+        };
+        host.Children.Add(fullscreenVolumeOsd);
+
+        fullscreenOverlayHost = host;
+        return host;
+    }
+
+    void AttachControlsToFullscreenOverlay()
+    {
+        if (controlsInFullscreenOverlay) return;
+        var host = EnsureFullscreenOverlayHost();
+        host.DataContext = vm;
+
+        if (Playback.Children.Contains(PlayerTitle)) Playback.Children.Remove(PlayerTitle);
+        if (Playback.Children.Contains(PlayerControls)) Playback.Children.Remove(PlayerControls);
+
+        // VideoSurface spans ALL 3 rows so video stays 100% fullscreen regardless of bar visibility
+        Grid.SetRow(VideoSurface, 0);
+        Grid.SetRowSpan(VideoSurface, 3);
+
+        PlayerTitle.VerticalAlignment = VerticalAlignment.Top;
+        PlayerControls.VerticalAlignment = VerticalAlignment.Bottom;
+        if (!host.Children.Contains(PlayerTitle)) host.Children.Add(PlayerTitle);
+        if (!host.Children.Contains(PlayerControls)) host.Children.Add(PlayerControls);
+
+        if (activeEngineKind == PlaybackEngineKind.LibMpv)
+        {
+            VlcVideo.Content = null;
+            MpvVideo.OverlayContent = host;
+        }
+        else
+        {
+            MpvVideo.OverlayContent = null;
+            VlcVideo.Content = host;
+        }
+        controlsInFullscreenOverlay = true;
+    }
+
+    void DetachControlsFromFullscreenOverlay()
+    {
+        if (!controlsInFullscreenOverlay) return;
+        volumeOsdTimer.Stop();
+        if (fullscreenVolumeOsd != null) fullscreenVolumeOsd.Visibility = Visibility.Collapsed;
+
+        MpvVideo.OverlayContent = null;
+        VlcVideo.Content = null;
+        if (fullscreenOverlayHost != null)
+        {
+            if (fullscreenOverlayHost.Children.Contains(PlayerTitle)) fullscreenOverlayHost.Children.Remove(PlayerTitle);
+            if (fullscreenOverlayHost.Children.Contains(PlayerControls)) fullscreenOverlayHost.Children.Remove(PlayerControls);
+        }
+
+        Grid.SetRow(VideoSurface, 1);
+        Grid.SetRowSpan(VideoSurface, 1);
+
+        Grid.SetRow(PlayerTitle, 0);
+        PlayerTitle.VerticalAlignment = VerticalAlignment.Stretch;
+        Grid.SetRow(PlayerControls, 2);
+        PlayerControls.VerticalAlignment = VerticalAlignment.Stretch;
+
+        if (!Playback.Children.Contains(PlayerTitle)) Playback.Children.Add(PlayerTitle);
+        if (!Playback.Children.Contains(PlayerControls)) Playback.Children.Add(PlayerControls);
+
+        controlsInFullscreenOverlay = false;
+    }
+
+    void PlaybackMouseDown(object s, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || current == null) return;
+        if (e.OriginalSource is DependencyObject dep)
+        {
+            var cur = dep;
+            while (cur != null && cur != Playback && cur != fullscreenOverlayHost)
+            {
+                if (cur is ButtonBase or Slider or ListBox or Popup)
+                    return;
+                cur = VisualTreeHelper.GetParent(cur);
+            }
+        }
+        Fullscreen();
+        e.Handled = true;
+    }
+
     void PlaybackMouseMove(object s, MouseEventArgs e)
     {
-        if (!full) return;
+        if (!full || Environment.GetEnvironmentVariable("REYVU_TEST") != null) return;
         if (TryGetCursorPosInWindow(out int x, out int y) && pointerTracker.Update(x, y))
             NotifyFullscreenPointerMoved(x, y);
     }
@@ -850,7 +1424,8 @@ public partial class MainWindow
         if (chrome.SetMenuOpen(IsTrackMenuOpen, now))
             ApplyFullscreenChromeVisibility();
 
-        if (TryGetCursorPosInWindow(out int x, out int y) && pointerTracker.Update(x, y))
+        if (Environment.GetEnvironmentVariable("REYVU_TEST") == null &&
+            TryGetCursorPosInWindow(out int x, out int y) && pointerTracker.Update(x, y))
             NotifyFullscreenPointerMoved(x, y);
 
         if (chrome.Evaluate(now))
@@ -882,21 +1457,326 @@ public partial class MainWindow
     internal int ReconnectAttemptForTest => reconnect.Attempt;
     internal IReadOnlyList<TrackChoice> AudioTracksForTest => audioTracks;
     internal IReadOnlyList<TrackChoice> SubtitleTracksForTest => subtitleTracks;
-    internal int ActiveAudioTrackIdForTest => player?.AudioTrack ?? -1;
-    internal int ActiveSubtitleTrackIdForTest => player?.Spu ?? -1;
+    void RefreshMonitorDisplayTarget(bool force = false)
+    {
+        var info = DisplayMonitorInfo.QueryForWindow(this);
+        bool changed = force ||
+                       info.DeviceName != lastMonitorDevice ||
+                       info.RefreshHz != lastMonitorHz ||
+                       info.HdrStatus != lastMonitorHdrStatus;
+        if (!changed) return;
+
+        lastMonitorDevice = info.DeviceName;
+        lastMonitorHz = info.RefreshHz;
+        lastMonitorHdrStatus = info.HdrStatus;
+        motionControl.UpdateDisplayHz(info.RefreshHz, DateTime.UtcNow);
+        if (backend != null)
+        {
+            backend.SetDisplayRefreshHz(info.RefreshHz);
+            ApplyMotionStateToBackend(force: true);
+            ApplyVideoEnhancementsToBackend(force: true);
+        }
+        UpdatePlayerEnhancementsUi();
+    }
+
+    Kind ActiveEnhancementKind => current?.Kind ?? Kind.Live;
+
+    bool IsFsrShaderAvailable() =>
+        File.Exists(Path.Combine(AppContext.BaseDirectory, "Shaders", "fsr1.glsl"));
+
+    bool IsEnhancementBackendAvailable()
+    {
+        if (backend != null) return backend.SupportsVideoEnhancements;
+        bool mpvAvailable = LibMpvNative.TryResolveDllPath(out _);
+        return PlaybackBackendSelector.ResolvePreferredEngine(
+            Environment.GetEnvironmentVariable("REYVU_ENGINE"),
+            mpvAvailable) == PlaybackEngineKind.LibMpv;
+    }
+
+    void ApplyActiveKindEnhancementsToPlayback(bool force = false)
+    {
+        var prefs = enhancementPrefs.GetForKind(ActiveEnhancementKind);
+        if (!enhancementPrefs.IsSetupCompleted && Environment.GetEnvironmentVariable("REYVU_MOTION") == "1")
+            prefs = prefs with { Motion = true };
+        videoEnhancements = prefs;
+        motionControl.SetUserEnabled(prefs.Motion, DateTime.UtcNow);
+        if (backend != null && current != null)
+        {
+            if (prefs.Motion)
+            {
+                var tel = backend.ReadTelemetry();
+                motionControl.Evaluate(tel, DateTime.UtcNow.AddMilliseconds(250));
+            }
+            ApplyMotionStateToBackend(force: force);
+            ApplyVideoEnhancementsToBackend(force: force);
+        }
+        UpdatePlayerEnhancementsUi();
+    }
+
+    void EnhToggleChanged(object sender, RoutedEventArgs e)
+    {
+        if (updatingEnhancementUi || sender is not CheckBox chk) return;
+        VideoEnhancementFeature feature = chk == EnhMotionToggle ? VideoEnhancementFeature.Motion
+            : chk == EnhUpscaleToggle ? VideoEnhancementFeature.Upscaling
+            : chk == EnhDeblockToggle ? VideoEnhancementFeature.Deblocking
+            : VideoEnhancementFeature.SdrToHdr;
+        SetActiveKindEnhancement(feature, chk.IsChecked == true);
+    }
+
+    void SetActiveKindEnhancement(VideoEnhancementFeature feature, bool enabled)
+    {
+        var kind = ActiveEnhancementKind;
+        enhancementPrefs.SetFeatureForKind(kind, feature, enabled, db);
+        videoEnhancements = enhancementPrefs.GetForKind(kind);
+        if (feature == VideoEnhancementFeature.Motion)
+        {
+            motionControl.SetUserEnabled(enabled, DateTime.UtcNow);
+            if (enabled && backend != null && current != null)
+            {
+                var tel = backend.ReadTelemetry();
+                motionControl.Evaluate(tel, DateTime.UtcNow.AddMilliseconds(250));
+            }
+            ApplyMotionStateToBackend(force: true);
+        }
+        ApplyVideoEnhancementsToBackend(force: true);
+        UpdatePlayerEnhancementsUi();
+        WakeFullscreenChrome();
+    }
+
+    internal void UpdatePlayerEnhancementsUi()
+    {
+        if (EnhSectionTitle == null || EnhKindBadgeText == null || EnhScopeHint == null) return;
+        var kind = ActiveEnhancementKind;
+        string kindLabel = kind switch
+        {
+            Kind.Movie => Strings.Get("common.movie_name"),
+            Kind.Series => Strings.Get("common.series_name"),
+            _ => Strings.Get("common.live_name")
+        };
+
+        EnhSectionTitle.Text = Strings.Get("enh.section_title");
+        EnhKindBadgeText.Text = kindLabel;
+        EnhScopeHint.Text = Strings.Format("enh.scope_fmt", kindLabel);
+
+        string badgeHex = kind switch
+        {
+            Kind.Movie => "#EDC58E",
+            Kind.Series => "#38BDF8",
+            _ => "#BDF574"
+        };
+        var badgeColor = (Color)ColorConverter.ConvertFromString(badgeHex)!;
+        var badgeBrush = Theme.Paint(badgeHex);
+        EnhKindBadgeText.Foreground = badgeBrush;
+        var badgeBg = new SolidColorBrush(Color.FromArgb(36, badgeColor.R, badgeColor.G, badgeColor.B)); badgeBg.Freeze();
+        var badgeBd = new SolidColorBrush(Color.FromArgb(88, badgeColor.R, badgeColor.G, badgeColor.B)); badgeBd.Freeze();
+        EnhKindBadge.Background = badgeBg;
+        EnhKindBadge.BorderBrush = badgeBd;
+
+        bool srcHdr = VideoEnhancementPlanner.IsSourceHdr(backend?.ReadSourceColorInfo());
+        var states = VideoEnhancementPlanner.EvaluateUiStates(
+            enhancementPrefs.GetForKind(kind),
+            backendSupported: IsEnhancementBackendAvailable(),
+            fsrShaderAvailable: IsFsrShaderAvailable(),
+            displayHdr: lastMonitorHdrStatus,
+            sourceAlreadyHdr: srcHdr,
+            motionTemporarilyPaused: motionControl.IsTemporarilyPaused,
+            motionTier: motionControl.EffectiveTier,
+            targetDisplayHz: motionControl.TargetDisplayHz,
+            sourceFps: motionControl.SourceFps);
+
+        updatingEnhancementUi = true;
+        try
+        {
+            foreach (var state in states)
+            {
+                (CheckBox Chk, Border ReasonBox, TextBlock ReasonTxt, string TitleKey) target = state.Feature switch
+                {
+                    VideoEnhancementFeature.Motion => (EnhMotionToggle, EnhMotionReasonBox, EnhMotionReason, "enh.motion.title"),
+                    VideoEnhancementFeature.Upscaling => (EnhUpscaleToggle, EnhUpscaleReasonBox, EnhUpscaleReason, "enh.upscale.title"),
+                    VideoEnhancementFeature.Deblocking => (EnhDeblockToggle, EnhDeblockReasonBox, EnhDeblockReason, "enh.deblock.title"),
+                    _ => (EnhHdrToggle, EnhHdrReasonBox, EnhHdrReason, "enh.hdr.title")
+                };
+
+                string title = Strings.Get(target.TitleKey);
+                string? reason = state.ReasonLocalizationKey != null ? Strings.Get(state.ReasonLocalizationKey) : null;
+
+                target.Chk.Content = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, MaxWidth = 248 };
+                target.Chk.IsChecked = state.SavedEnabled;
+                target.Chk.IsEnabled = state.IsInteractive;
+                target.Chk.ToolTip = reason ?? title;
+                System.Windows.Automation.AutomationProperties.SetName(target.Chk, title);
+
+                if (reason == null)
+                {
+                    target.ReasonBox.Visibility = Visibility.Collapsed;
+                    target.ReasonTxt.Text = "";
+                }
+                else
+                {
+                    target.ReasonTxt.Text = reason;
+                    target.ReasonBox.Visibility = Visibility.Visible;
+                    switch (state.StatusKind)
+                    {
+                        case EnhancementStatusKind.TemporarilyPaused:
+                            target.ReasonBox.Background = Paint("#24F6C453");
+                            target.ReasonBox.BorderBrush = Paint("#55F6C453");
+                            target.ReasonBox.BorderThickness = new Thickness(1);
+                            target.ReasonBox.Padding = new Thickness(6, 3, 6, 3);
+                            target.ReasonTxt.Foreground = Paint("#F6C453");
+                            break;
+                        case EnhancementStatusKind.HardwareBlocked:
+                            target.ReasonBox.Background = Paint("#20FF5A67");
+                            target.ReasonBox.BorderBrush = Paint("#48FF5A67");
+                            target.ReasonBox.BorderThickness = new Thickness(1);
+                            target.ReasonBox.Padding = new Thickness(6, 3, 6, 3);
+                            target.ReasonTxt.Foreground = Paint("#F3A6AE");
+                            break;
+                        case EnhancementStatusKind.DegradedQuality:
+                        case EnhancementStatusKind.NativeHdrActive:
+                            target.ReasonBox.Background = Paint("#1A38BDF8");
+                            target.ReasonBox.BorderBrush = Paint("#4438BDF8");
+                            target.ReasonBox.BorderThickness = new Thickness(1);
+                            target.ReasonBox.Padding = new Thickness(6, 3, 6, 3);
+                            target.ReasonTxt.Foreground = Paint("#9CD9F9");
+                            break;
+                        default:
+                            target.ReasonBox.Background = Brushes.Transparent;
+                            target.ReasonBox.BorderBrush = Brushes.Transparent;
+                            target.ReasonBox.BorderThickness = new Thickness(0);
+                            target.ReasonBox.Padding = new Thickness(0, 1, 0, 1);
+                            target.ReasonTxt.Foreground = Paint("#8E95A5");
+                            break;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            updatingEnhancementUi = false;
+        }
+    }
+
+    void ApplyVideoEnhancementsToBackend(bool force = false)
+    {
+        if (backend == null) return;
+        string fsrPath = Path.Combine(AppContext.BaseDirectory, "Shaders", "fsr1.glsl");
+        var srcColor = backend.ReadSourceColorInfo();
+        var plan = VideoEnhancementPlanner.BuildPlan(
+            videoEnhancements,
+            backend.SupportsVideoEnhancements,
+            lastMonitorHdrStatus,
+            srcColor,
+            File.Exists(fsrPath) ? fsrPath : null);
+        if (!force && plan == lastAppliedEnhancementPlan)
+            return;
+        lastAppliedEnhancementPlan = plan;
+        backend.ApplyVideoEnhancements(plan);
+    }
+
+    void MotionWatchdogTick(object? sender, EventArgs e)
+    {
+        if (current == null || backend == null || backend.State != PlaybackState.Playing)
+            return;
+        RefreshMonitorDisplayTarget();
+        ApplyVideoEnhancementsToBackend();
+        var telemetry = backend.ReadTelemetry();
+        bool prevPaused = motionControl.IsTemporarilyPaused;
+        var decision = motionControl.Evaluate(telemetry, DateTime.UtcNow);
+        if (decision.Changed || lastAppliedMotionActive != decision.EffectiveEnabled || lastAppliedMotionTier != decision.EffectiveTier)
+            ApplyMotionStateToBackend();
+        if (decision.Changed || prevPaused != motionControl.IsTemporarilyPaused)
+            UpdatePlayerEnhancementsUi();
+    }
+
+    void ApplyMotionStateToBackend(bool force = false)
+    {
+        if (backend == null) return;
+        var preset = motionControl.CurrentPreset;
+        bool shouldEnable = motionControl.UserEnabled &&
+                            motionControl.BackendSupported &&
+                            !motionControl.IsTransitionFlushing &&
+                            !motionControl.IsTemporarilyPaused &&
+                            MotionPerformanceController.IsSourceEligible(motionControl.SourceFps, motionControl.TargetDisplayHz);
+        if (!force && shouldEnable == lastAppliedMotionActive && preset.Tier == lastAppliedMotionTier)
+            return;
+        lastAppliedMotionActive = shouldEnable;
+        lastAppliedMotionTier = preset.Tier;
+        backend.ApplyMotionConfig(preset, shouldEnable);
+    }
+
+    internal void SetMotionInterpolationEnabledForTest(bool enabled)
+    {
+        motionControl.SetUserEnabled(enabled, DateTime.UtcNow);
+        RefreshMonitorDisplayTarget(force: true);
+        if (backend != null && current != null)
+        {
+            if (enabled)
+            {
+                // Advance past short flush when toggled programmatically during tests
+                var tel = backend.ReadTelemetry();
+                motionControl.Evaluate(tel, DateTime.UtcNow.AddMilliseconds(250));
+            }
+            ApplyMotionStateToBackend(force: true);
+        }
+    }
+
+    internal void SetVideoEnhancementsForTest(VideoEnhancementSettings settings)
+    {
+        enhancementPrefs.SetForKind(ActiveEnhancementKind, settings, null);
+        videoEnhancements = settings;
+        SetMotionInterpolationEnabledForTest(settings.Motion);
+        ApplyVideoEnhancementsToBackend(force: true);
+        UpdatePlayerEnhancementsUi();
+    }
+
+    internal VideoEnhancementPreferences EnhancementPrefsForTest => enhancementPrefs;
+    internal VideoEnhancementSettings ActiveVideoEnhancementsForTest => videoEnhancements;
+    internal Library LibraryForTest => db;
+
+    internal DisplayHdrStatus CurrentMonitorHdrStatusForTest => lastMonitorHdrStatus;
+    internal VideoEnhancementPlan? LastAppliedEnhancementPlanForTest => lastAppliedEnhancementPlan;
+    internal (string Scale, string GlslShaders, string Vf, string Deband, string InverseToneMapping, string TargetTrc, string TargetColorspaceHint, bool HasFsrPass)? ReadLibMpvFilterStateForTest()
+        => backend is LibMpvBackend mpv ? mpv.ReadEffectiveFilterState() : null;
+    internal bool CaptureLibMpvScreenshotForTest(string path, string mode = "window")
+        => backend is LibMpvBackend mpv && mpv.CaptureScreenshot(path, mode);
+
+    internal MotionPerformanceController MotionControllerForTest => motionControl;
+    internal int CurrentMonitorHzForTest => lastMonitorHz;
+    internal string CurrentMonitorDeviceForTest => lastMonitorDevice;
+    internal PlaybackTelemetry? ReadBackendTelemetryForTest() => backend?.ReadTelemetry();
+    internal void RefreshMonitorDisplayTargetForTest() => RefreshMonitorDisplayTarget(force: true);
+
+    internal int ActiveAudioTrackIdForTest => lastActiveAudioId;
+    internal int ActiveSubtitleTrackIdForTest => lastActiveSubtitleId;
+    internal PlaybackEngineKind ActiveEngineKindForTest => activeEngineKind;
+    internal bool UsedFallbackEngineForTest => usedFallbackEngine;
+    internal string? EngineFallbackReasonForTest => engineFallbackReason;
+    internal bool HasFullscreenOverlayForTest => MpvVideo.OverlayContent != null || VlcVideo.Content != null;
 
     internal bool IsFullscreenActive => full;
+    internal bool IsMutedForTest => isMuted;
+    internal bool PlayerMuteForTest => backend?.Mute ?? false;
     internal bool IsFullscreenChromeVisible =>
         PlayerTitle.Visibility == Visibility.Visible && PlayerControls.Visibility == Visibility.Visible;
 
     void ApplyFullscreenChromeVisibility()
     {
         bool show = !full || chrome.ChromeVisible;
+        bool wasHidden = PlayerTitle.Visibility != Visibility.Visible;
         PlayerTitle.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         PlayerControls.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        Video.Margin = new Thickness(0);
+        if (!show) TimelineHoverPopup.IsOpen = false;
+        if (show && wasHidden)
+        {
+            Motion.FadeIn(PlayerTitle, 150);
+            Motion.FadeIn(PlayerControls, 150);
+        }
+        VideoSurface.Margin = new Thickness(0);
         Playback.Margin = full ? new Thickness(0) : WindowedPlaybackMargin();
-        Playback.Cursor = full && !show ? Cursors.None : null;
+        var cursor = full && !show ? Cursors.None : null;
+        Playback.Cursor = cursor;
+        if (fullscreenOverlayHost != null)
+            fullscreenOverlayHost.Cursor = cursor;
     }
 
     void Fullscreen()
@@ -913,14 +1793,17 @@ public partial class MainWindow
                 ? RestoreBounds
                 : new Rect(Left, Top, Width, Height);
 
-            Rail.Visibility = Visibility.Collapsed;
-            Work.Visibility = Visibility.Collapsed;
-            Grid.SetColumn(Playback, 0);
-            Grid.SetColumnSpan(Playback, 2);
+            TitleBar.Visibility = Visibility.Collapsed;
+            ShellGrid.Visibility = Visibility.Collapsed;
+            RootGrid.Margin = new Thickness(0);
+            Grid.SetRow(Playback, 0);
+            Grid.SetRowSpan(Playback, 2);
             Playback.Margin = new Thickness(0);
             Playback.Background = Brushes.Black;
-            Full.Content = Strings.Get("player.windowed");
+            UpdateFullscreenButtonText();
+            FullIconHost.Content = Icons.Create(IconKind.Minimize, 14, Brushes.White);
 
+            WindowBackdrop.SetFullscreenChrome(this, fullscreen: true, currentBackdrop, BackdropTintLayer);
             if (WindowState == WindowState.Maximized)
                 WindowState = WindowState.Normal;
             WindowStyle = WindowStyle.None;
@@ -928,10 +1811,11 @@ public partial class MainWindow
             WindowState = WindowState.Maximized;
             EnsureCoversFullMonitor();
 
-            if (player != null)
+            AttachControlsToFullscreenOverlay();
+
+            if (backend != null)
             {
-                player.AspectRatio = null;
-                player.Scale = 0;
+                ApplyAspectToPlayer();
             }
 
             pointerTracker.Reset();
@@ -950,9 +1834,16 @@ public partial class MainWindow
             pointerTracker.Reset();
             chrome.ExitFullscreen();
 
+            DetachControlsFromFullscreenOverlay();
+
             WindowState = WindowState.Normal;
             ResizeMode = previousResizeMode;
             WindowStyle = previousStyle;
+
+            // Re-attach WindowChrome BEFORE restoring bounds/Maximized so VideoView's child HWND
+            // measures against the final chromeless client width (eliminating the right-edge grey strip)
+            WindowBackdrop.SetFullscreenChrome(this, fullscreen: false, currentBackdrop, BackdropTintLayer);
+
             if (previousState == WindowState.Maximized)
             {
                 WindowState = WindowState.Maximized;
@@ -969,13 +1860,27 @@ public partial class MainWindow
                 WindowState = previousState;
             }
 
-            Rail.Visibility = Visibility.Visible;
-            Work.Visibility = Visibility.Visible;
-            Grid.SetColumn(Playback, 1);
-            Grid.SetColumnSpan(Playback, 1);
-            Playback.Background = Paint("#0E1013");
-            Full.Content = Strings.Get("player.fullscreen");
+            TitleBar.Visibility = Visibility.Visible;
+            ShellGrid.Visibility = Visibility.Visible;
+            UpdateWindowFrameMargin();
+            Grid.SetRow(Playback, 1);
+            Grid.SetRowSpan(Playback, 1);
+            Playback.Background = Paint("#0A0C10");
+            UpdateFullscreenButtonText();
+            FullIconHost.Content = Icons.Create(IconKind.Maximize, 14, Brushes.White);
             ApplyFullscreenChromeVisibility();
+            Activate();
+
+            // Force native video HwndHost to resync its child HWND after DWM/WindowChrome settles
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (full || current == null) return;
+                VideoSurface.Margin = new Thickness(0, 0, 1, 0);
+                VideoSurface.UpdateLayout();
+                VideoSurface.Margin = new Thickness(0);
+                VideoSurface.UpdateLayout();
+                ApplyAspectToPlayer();
+            });
         }
     }
 
@@ -1044,12 +1949,23 @@ public partial class MainWindow
 
     void Keys(object s, KeyEventArgs e)
     {
-        bool typingInInput = Search.IsKeyboardFocused || ChannelSearch.IsKeyboardFocused;
+        if (IsModalOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                CloseTopModal(false);
+                e.Handled = true;
+            }
+            return;
+        }
+        bool typingInInput = Search.IsKeyboardFocused || ChannelSearch.IsKeyboardFocused ||
+            e.OriginalSource is TextBoxBase or PasswordBox;
         if (e.Key == Key.Escape)
         {
-            if (IsTrackMenuOpen) CloseTrackPopups();
+            if (IsTrackMenuOpen) DismissPlayerMenu();
             else if (full) Fullscreen();
             else if (current != null) StopClick(this, e);
+            else if (IsDetailsOpen) CloseDetails();
             else if (Search.Text.Length > 0) { Search.Clear(); Keyboard.ClearFocus(); }
             else if (ChannelSearch.IsKeyboardFocused && ChannelSearch.Text.Length > 0) { ChannelSearch.Clear(); Keyboard.ClearFocus(); }
             else if (tab != 0) Go(0);
@@ -1066,6 +1982,8 @@ public partial class MainWindow
             return;
         }
         if (typingInInput) return;
+        if (IsTrackMenuOpen && e.Key is Key.Space or Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right)
+            return;
         if (e.Key == Key.Enter && Rows.IsKeyboardFocusWithin && SelectedBrowseMedia() is Media selected)
         {
             Open(selected);
@@ -1079,10 +1997,23 @@ public partial class MainWindow
             case Key.Space: PauseClick(this, e); break;
             case Key.F: Fullscreen(); break;
             case Key.M: MuteClick(this, e); break;
-            case Key.Left: SeekBy(-10000); break;
-            case Key.Right: SeekBy(10000); break;
-            case Key.Up: SwitchLiveChannel(-1); break;
-            case Key.Down: SwitchLiveChannel(1); break;
+            case Key.Back:
+                if (current.Kind == Kind.Live && previousLiveChannel != null) ReturnToPreviousLiveChannel();
+                break;
+            case Key.Left:
+                if (current.Kind != Kind.Live) SeekBy(-10000);
+                break;
+            case Key.Right:
+                if (current.Kind != Kind.Live) SeekBy(10000);
+                break;
+            case Key.Up:
+                if (current.Kind == Kind.Live) SwitchLiveChannel(-1);
+                else Sound.Value = Math.Min(100, Sound.Value + 5);
+                break;
+            case Key.Down:
+                if (current.Kind == Kind.Live) SwitchLiveChannel(1);
+                else Sound.Value = Math.Max(0, Sound.Value - 5);
+                break;
             default: e.Handled = false; break;
         }
     }
@@ -1094,13 +2025,14 @@ public partial class MainWindow
         load?.Cancel();
         try { epgLoad?.Cancel(); } catch { }
         epgUiTimer.Stop();
+        heroAutoTimer.Stop();
+        toastTimer.Stop();
+        volumeOsdTimer.Stop();
         channelSearchDebounce.Stop();
         fullscreenPoll.Stop();
+        motionWatchdogTimer.Stop();
         StopVideo(synchronousDispose: true);
-        Task drain;
-        lock (disposeLock) { drain = disposalChain; }
-        try { drain.Wait(3000); } catch { }
-        engine?.Dispose();
+        MpvVideo.Dispose();
         db.Dispose();
     }
 

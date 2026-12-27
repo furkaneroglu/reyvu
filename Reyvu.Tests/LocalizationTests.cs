@@ -126,4 +126,43 @@ public class LocalizationTests
             try { File.Delete(tempDb); } catch { }
         }
     }
+
+    [Fact]
+    public void MediaCaption_LocalizesSeasonEpisodeShortTag()
+    {
+        var prev = Strings.CurrentLanguage;
+        try
+        {
+            var ep = new Media("ep1", "Test Ep", Kind.Series, "http://127.0.0.1/1.mp4", "Drama", Season: 2, Episode: 5);
+            Strings.SetLanguage("tr");
+            Assert.StartsWith("S2 B5", ep.Caption);
+            Strings.SetLanguage("en");
+            Assert.StartsWith("S2 E5", ep.Caption);
+            Strings.SetLanguage("de");
+            Assert.StartsWith("S2 F5", ep.Caption);
+            Strings.SetLanguage("es");
+            Assert.StartsWith("T2 E5", ep.Caption);
+            Strings.SetLanguage("fr");
+            Assert.StartsWith("S2 É5", ep.Caption);
+        }
+        finally
+        {
+            Strings.SetLanguage(prev);
+        }
+    }
+
+    [Fact]
+    public void Library_PersistsAppearanceAndMotionSettings()
+    {
+        using var lib = new Library(":memory:");
+        lib.SetSetting("backdrop", "mica");
+        lib.SetSetting("motion", "reduced");
+        lib.SetSetting("rail_collapsed", "1");
+        lib.SetSetting("hero_autoplay", "0");
+
+        Assert.Equal("mica", lib.GetSetting("backdrop"));
+        Assert.Equal("reduced", lib.GetSetting("motion"));
+        Assert.Equal("1", lib.GetSetting("rail_collapsed"));
+        Assert.Equal("0", lib.GetSetting("hero_autoplay"));
+    }
 }

@@ -353,7 +353,7 @@ public static class Xmltv
                 {
                     using var req = new HttpRequestMessage(HttpMethod.Get, uri);
                     req.Headers.TryAddWithoutValidation("Accept", "application/xml, text/xml, application/gzip, */*");
-                    req.Headers.TryAddWithoutValidation("User-Agent", "Reyvu/0.4");
+                    req.Headers.TryAddWithoutValidation("User-Agent", "Reyvu/0.8");
                     using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
                     resp.EnsureSuccessStatusCode();
                     await using var netStream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);

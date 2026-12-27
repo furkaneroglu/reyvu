@@ -9,7 +9,10 @@ using System.Text.RegularExpressions;
 
 namespace Reyvu.Core;
 
-public sealed record PlaylistResult(List<Media> Items, List<string> EpgUrls);
+public sealed record PlaylistResult(
+    List<Media> Items,
+    List<string> EpgUrls,
+    Dictionary<string, List<Media>>? SeriesEpisodes = null);
 
 public static partial class Playlist
 {
@@ -26,8 +29,34 @@ public static partial class Playlist
         {
             Timeout = TimeSpan.FromSeconds(60)
         };
-        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Reyvu/0.4");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Reyvu/0.8");
         return client;
+    }
+
+    [GeneratedRegex("""(?i)^(?<name>.+?)\s*(?:[-–:|]\s*)?(?:S(?<s>\d{1,2})\s*[-._ ]?\s*E(?<e>\d{1,3})|(?<s>\d{1,2})x(?<e>\d{1,3})|Sezon\s*(?<s>\d{1,2})\s*(?:[-–:|, ]+)?B[oö]l[uü]m\s*(?<e>\d{1,3}))(?:\s*[-–:|]\s*(?<epTitle>.*))?$""")]
+    private static partial Regex EpisodePattern();
+
+    public static bool TryParseEpisodeInfo(string? title, out string seriesName, out int season, out int episode, out string episodeTitle)
+    {
+        seriesName = "";
+        season = 0;
+        episode = 0;
+        episodeTitle = "";
+        if (string.IsNullOrWhiteSpace(title)) return false;
+
+        var m = EpisodePattern().Match(title.Trim());
+        if (!m.Success) return false;
+
+        var baseName = m.Groups["name"].Value.Trim(' ', '-', '–', ':', '|', '_');
+        if (baseName.Length == 0) return false;
+        if (!int.TryParse(m.Groups["s"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out season) || season < 0 || season > 99)
+            return false;
+        if (!int.TryParse(m.Groups["e"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out episode) || episode <= 0 || episode > 999)
+            return false;
+
+        seriesName = baseName;
+        episodeTitle = m.Groups["epTitle"].Value.Trim();
+        return true;
     }
 
     [GeneratedRegex("""(?<key>[\w-]+)\s*=\s*(?:"(?<value>[^"]*)"|'(?<value>[^']*)'|(?<value>[^\s,]+))""")]
@@ -59,6 +88,8 @@ public static partial class Playlist
         using var lines = new StringReader(text);
         var items = new List<Media>();
         var epgUrls = new List<string>();
+        var seriesEpisodes = new Dictionary<string, List<Media>>(StringComparer.Ordinal);
+        var seriesPlaceholders = new Dictionary<string, int>(StringComparer.Ordinal);
         var seenEpg = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -112,24 +143,86 @@ public static partial class Playlist
                 var tvgName = attributes.GetValueOrDefault("tvg-name", "");
                 var display = First(title, tvgName, FileName(target));
                 var channelId = attributes.GetValueOrDefault("tvg-id", "");
-                var isMovie = target.AbsolutePath.Contains("/movie/", StringComparison.OrdinalIgnoreCase)
-                    || Path.GetExtension(target.AbsolutePath).ToLowerInvariant() is ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov";
-                var kind = isMovie ? Kind.Movie : Kind.Live;
+                var path = target.AbsolutePath;
+                var ext = Path.GetExtension(path).ToLowerInvariant();
+                bool hasSeriesPath = path.Contains("/series/", StringComparison.OrdinalIgnoreCase);
+                bool hasMoviePath = path.Contains("/movie/", StringComparison.OrdinalIgnoreCase);
+                bool hasVideoExt = ext is ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov";
+                string seriesBase = "", epExtraTitle = "";
+                int seasonNum = 0, episodeNum = 0;
+                bool hasEpisodeInfo = !hasMoviePath && TryParseEpisodeInfo(display, out seriesBase, out seasonNum, out episodeNum, out epExtraTitle);
+                bool isSeries = hasSeriesPath || (hasEpisodeInfo && (hasVideoExt || !path.Contains("/live/", StringComparison.OrdinalIgnoreCase)));
+                bool isMovie = !isSeries && (hasMoviePath || hasVideoExt);
+                var kind = isSeries ? Kind.Series : isMovie ? Kind.Movie : Kind.Live;
                 var source = origin is null ? SafeScope(target) : SafeScope(origin);
-                var identity = channelId.Length > 0 ? channelId : display + "|" + group + "|" + FileName(target);
-                var id = StableId(source, kind.ToString(), identity);
-                if (seen.Add(id))
+                var logo = Resolve(attributes.GetValueOrDefault("tvg-logo", ""), origin);
+                var logoUrl = logo?.AbsoluteUri ?? "";
+
+                if (isSeries && hasEpisodeInfo)
                 {
-                    var logo = Resolve(attributes.GetValueOrDefault("tvg-logo", ""), origin);
-                    items.Add(new Media(
-                        id, display, kind, target.AbsoluteUri, group, logo?.AbsoluteUri ?? "",
-                        EpgId: channelId, TvgName: tvgName));
+                    var groupKey = group + "|" + Library.Normalize(seriesBase);
+                    var parentId = StableId(source, "M3USeries", groupKey);
+                    var epIdentity = $"{parentId}|S{seasonNum:D2}E{episodeNum:D3}|{FileName(target)}";
+                    var epId = StableId(source, "M3UEpisode", epIdentity);
+                    if (seen.Add(epId))
+                    {
+                        var epLabel = string.IsNullOrWhiteSpace(epExtraTitle) ? display : epExtraTitle;
+                        var epMedia = new Media(
+                            epId, epLabel, Kind.Series, target.AbsoluteUri, group, logoUrl,
+                            Season: seasonNum, Episode: episodeNum, SeriesId: parentId,
+                            EpgId: channelId, TvgName: tvgName);
+
+                        if (!seriesEpisodes.TryGetValue(parentId, out var epList))
+                        {
+                            epList = [];
+                            seriesEpisodes[parentId] = epList;
+                            seriesPlaceholders[parentId] = items.Count;
+                            items.Add(new Media(
+                                parentId, seriesBase, Kind.Series, "", group, logoUrl,
+                                Season: 1, Episode: 0, SeriesId: "",
+                                EpgId: channelId, TvgName: tvgName));
+                        }
+                        else if (logoUrl.Length > 0)
+                        {
+                            int pIdx = seriesPlaceholders[parentId];
+                            if (items[pIdx].Image.Length == 0)
+                                items[pIdx] = items[pIdx] with { Image = logoUrl };
+                        }
+                        epList.Add(epMedia);
+                    }
+                }
+                else
+                {
+                    var identity = channelId.Length > 0 ? channelId : display + "|" + group + "|" + FileName(target);
+                    var id = StableId(source, kind.ToString(), identity);
+                    if (seen.Add(id))
+                    {
+                        items.Add(new Media(
+                            id, display, kind, target.AbsoluteUri, group, logoUrl,
+                            EpgId: channelId, TvgName: tvgName));
+                    }
                 }
             }
             attributes.Clear();
             title = group = "";
         }
-        return new PlaylistResult(items, epgUrls);
+
+        if (seriesEpisodes.Count > 0)
+        {
+            foreach (var (parentId, epList) in seriesEpisodes)
+            {
+                epList.Sort((a, b) =>
+                {
+                    int cmp = a.Season.CompareTo(b.Season);
+                    return cmp != 0 ? cmp : a.Episode.CompareTo(b.Episode);
+                });
+                int distinctSeasons = epList.Select(e => e.Season).Distinct().Count();
+                int idx = seriesPlaceholders[parentId];
+                items[idx] = items[idx] with { Season = Math.Max(1, distinctSeasons) };
+            }
+        }
+
+        return new PlaylistResult(items, epgUrls, seriesEpisodes.Count > 0 ? seriesEpisodes : null);
     }
 
     public static async Task<List<Media>> LoadAsync(string path, CancellationToken ct) =>
@@ -228,12 +321,23 @@ public static partial class Playlist
                     _ => string.Format(CultureInfo.InvariantCulture, streamer, "live") + providerId + ".ts"
                 };
                 var epgId = kind == Kind.Live ? Value(entry, "epg_channel_id") : "";
+                var iconOrCover = First(Value(entry, "stream_icon"), Value(entry, "cover"));
+                var backdropUrl = "";
+                if (entry.TryGetProperty("backdrop_path", out var bp))
+                {
+                    if (bp.ValueKind == JsonValueKind.Array && bp.GetArrayLength() > 0 && bp[0].ValueKind == JsonValueKind.String)
+                        backdropUrl = bp[0].GetString() ?? "";
+                    else if (bp.ValueKind == JsonValueKind.String)
+                        backdropUrl = bp.GetString() ?? "";
+                }
                 items.Add(new Media(
                     StableId(scope, type, providerId), title, kind, stream,
                     groups.GetValueOrDefault(Value(entry, "category_id"), ""),
-                    First(Value(entry, "stream_icon"), Value(entry, "cover")),
+                    iconOrCover,
                     Value(entry, "plot"),
-                    EpgId: epgId));
+                    EpgId: epgId,
+                    Backdrop: backdropUrl,
+                    Logo: kind == Kind.Live ? iconOrCover : ""));
             }
             return items;
         }

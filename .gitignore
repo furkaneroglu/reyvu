@@ -4,6 +4,7 @@ obj/
 out/
 release/
 TestResults/
+Reyvu/libmpv/
 
 # Prototype copyrighted media (kept locally, excluded from Git)
 /assets/

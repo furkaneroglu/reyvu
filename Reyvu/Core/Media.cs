@@ -21,13 +21,55 @@ public sealed record Media(
     string BrandColor = "",
     string BrandTag = "",
     string EpgId = "",
-    string TvgName = "")
+    string TvgName = "",
+    string Backdrop = "",
+    string Logo = "")
 {
-    public string Caption =>
-        Episode > 0 ? $"S{Season} B{Episode}  ·  {Group}" :
-        Kind == Kind.Live && !string.IsNullOrWhiteSpace(Show) ? Show :
-        Year > 0 && !string.IsNullOrWhiteSpace(Group) ? $"{Year} · {Group}" :
-        Group;
+    public string PosterUrl => Image;
+    public string BackdropUrl =>
+        !string.IsNullOrWhiteSpace(Backdrop) ? Backdrop :
+        (Image.EndsWith("p.jpg", StringComparison.OrdinalIgnoreCase) && Image.StartsWith(Demo.Folder, StringComparison.OrdinalIgnoreCase)
+            ? Image[..^5] + ".jpg"
+            : Image);
+    public string LogoUrl => !string.IsNullOrWhiteSpace(Logo) ? Logo : Image;
+    public string LocalizedDurationText
+    {
+        get
+        {
+            if (Kind == Kind.Series && Episode == 0 && Season > 0)
+                return Season == 1 ? Strings.Get("common.season_singular") : Strings.Format("common.seasons_count", Season);
+            if (DurationSeconds > 0 && Kind == Kind.Movie)
+            {
+                int totalMin = Math.Max(1, DurationSeconds / 60);
+                int h = totalMin / 60;
+                int min = totalMin % 60;
+                return Strings.Format("common.duration_hm", h, min);
+            }
+            return DurationText;
+        }
+    }
+
+    public string Caption
+    {
+        get
+        {
+            if (Episode > 0)
+            {
+                var epTag = Strings.Format("common.season_episode_short", Season, Episode);
+                return string.IsNullOrWhiteSpace(Group) ? epTag : $"{epTag}  ·  {Group}";
+            }
+            if (Kind == Kind.Live && !string.IsNullOrWhiteSpace(Show))
+                return Show;
+            if (Kind == Kind.Series && Season > 0)
+            {
+                var sLabel = LocalizedDurationText;
+                return string.IsNullOrWhiteSpace(Group) ? sLabel : $"{sLabel} · {Group}";
+            }
+            if (Year > 0 && !string.IsNullOrWhiteSpace(Group))
+                return $"{Year} · {Group}";
+            return Group;
+        }
+    }
 
     public string MetaLine
     {
@@ -36,15 +78,13 @@ public sealed record Media(
             var parts = new List<string>(3);
             if (Year > 0) parts.Add(Year.ToString());
             if (!string.IsNullOrWhiteSpace(Group)) parts.Add(Group);
-            if (!string.IsNullOrWhiteSpace(DurationText)) parts.Add(DurationText);
+            var dur = LocalizedDurationText;
+            if (!string.IsNullOrWhiteSpace(dur)) parts.Add(dur);
             return string.Join("  ·  ", parts);
         }
     }
 
-    public string Artwork =>
-        Image.EndsWith("p.jpg", StringComparison.OrdinalIgnoreCase) && Image.StartsWith(Demo.Folder, StringComparison.OrdinalIgnoreCase)
-            ? Image[..^5] + ".jpg"
-            : Image;
+    public string Artwork => BackdropUrl;
 }
 
 public static class Demo
@@ -119,7 +159,7 @@ public static class Demo
                 Path.Combine(Folder, $"{id}p.jpg"),
                 m.Desc,
                 Year: m.Year,
-                DurationText: $"{m.Min / 60} sa {m.Min % 60} dk",
+                DurationText: "",
                 DurationSeconds: m.Min * 60,
                 DemoProgressSeconds: p.PosSec));
         }
@@ -146,7 +186,7 @@ public static class Demo
                 s.Desc,
                 Season: s.Seasons,
                 Year: s.Year,
-                DurationText: $"{s.Seasons} sezon",
+                DurationText: "",
                 DurationSeconds: 50 * 60,
                 DemoProgressSeconds: p.PosSec));
         }

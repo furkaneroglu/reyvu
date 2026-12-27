@@ -2,231 +2,570 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
-        Title="Reyvu" Icon="Assets/reyvu.ico" Width="1340" Height="900" MinWidth="860" MinHeight="550"
-        WindowStartupLocation="CenterScreen" Background="#0F1114" Foreground="#F7F8FA"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Reyvu" Icon="Assets/reyvu.ico" Width="1360" Height="900" MinWidth="880" MinHeight="560"
+        WindowStartupLocation="CenterScreen" WindowStyle="SingleBorderWindow" ResizeMode="CanResize"
+        Background="Transparent" Foreground="#F7F8FA"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
         PreviewKeyDown="Keys" Closing="Shutdown">
   <Grid Name="RootGrid">
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="205"/>
-      <ColumnDefinition Width="*"/>
-    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
 
-    <!-- Left Navigation Rail -->
-    <Border Name="Rail" Grid.Column="0" Background="#15171A" BorderBrush="#14FFFFFF" BorderThickness="0,0,1,0" Padding="13,16">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Top">
-          <StackPanel Orientation="Horizontal" Margin="12,4,0,28">
-            <Image Source="Assets/reyvu-icon.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
-            <TextBlock Text="reyvu" FontSize="31" FontWeight="Bold" Margin="10,-5,0,0" VerticalAlignment="Center"/>
-          </StackPanel>
-          <StackPanel Name="Nav"/>
-        </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom">
-          <DockPanel Margin="10,0,4,8">
-            <TextBlock DockPanel.Dock="Left" Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#A8ACB4" VerticalAlignment="Center" Margin="2,0,8,0"/>
-            <ComboBox Name="LanguagePicker" Height="30" FontSize="12" SelectionChanged="LanguageChanged"/>
-          </DockPanel>
-          <Button Name="ShortcutsBtn" Click="ShortcutsClick" Background="Transparent" Foreground="#B4B8C2"
-                  HorizontalContentAlignment="Left" Padding="12,10" Margin="0,0,0,10">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="&#xE765;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"/>
-              <TextBlock Name="ShortcutsLabel" Text="   Kısayollar" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
-          <Border Height="1" Background="#18FFFFFF" Margin="8,0,8,12"/>
-          <TextBlock Name="SourceStatus" Text="Örnek katalog" FontSize="12" Foreground="#A8ACB4" Margin="10,0,0,10" TextTrimming="CharacterEllipsis"/>
-          <Button Name="AddSourceBtn" Content="＋   Kaynak ekle" Click="SourceClick" Style="{StaticResource Primary}"/>
-        </StackPanel>
-        <Border/>
-      </DockPanel>
+    <!-- Full-Window Backdrop Tint + Atmospheric Dynamic Aura -->
+    <Border Name="BackdropTintLayer" Grid.RowSpan="2" Background="#AD0A0D15" IsHitTestVisible="False"/>
+    <Border Name="PageAuraLayer" Grid.RowSpan="2" IsHitTestVisible="False">
+      <Border.Background>
+        <RadialGradientBrush Center="0.82,0.06" GradientOrigin="0.82,0.06" RadiusX="0.72" RadiusY="0.62">
+          <GradientStop x:Name="AuraStop" Color="#30BDF574" Offset="0"/>
+          <GradientStop Color="#00000000" Offset="1"/>
+        </RadialGradientBrush>
+      </Border.Background>
     </Border>
 
-    <!-- Right Workspace -->
-    <Grid Grid.Column="1" Name="Work">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="68"/>
-        <RowDefinition Height="*"/>
-      </Grid.RowDefinitions>
+    <!-- Custom 48px Liquid Glass TitleBar (Replaces Classic Windows Chrome) -->
+    <Border Name="TitleBar" Grid.Row="0" Height="48" Background="#680E121B"
+            BorderBrush="#1AFFFFFF" BorderThickness="0,0,0,1" Padding="10,0,10,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
 
-      <!-- Top Bar -->
-      <DockPanel Margin="28,0">
-        <TextBlock Text="{Binding Heading}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
-        <Border Background="#1A1C20" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="10"
-                VerticalAlignment="Center" HorizontalAlignment="Right" Width="356" Height="40">
+        <!-- Left: Sidebar Toggle + Brand -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Name="RailToggleBtn" Click="RailToggleClick" Style="{StaticResource TitleBarButton}"
+                  Width="34" Height="30" Margin="0,0,10,0" ToolTip="Kenar çubuğunu daralt / aç"/>
+          <Image Source="Assets/reyvu-icon.png" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+          <TextBlock Text="reyvu" FontSize="20" FontWeight="Bold" Margin="8,-2,0,0" VerticalAlignment="Center"/>
+          <Border Background="#24BDF574" BorderBrush="#4ABDF574" BorderThickness="1" CornerRadius="99" Padding="7,1.5" Margin="8,1,0,0" VerticalAlignment="Center">
+            <TextBlock Text="v1.0 RC2" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
+          </Border>
+        </StackPanel>
+
+        <!-- Center: Expanding M3 Liquid Glass Spotlight Search Capsule -->
+        <Border Name="GlobalSearchBorder" Grid.Column="1" shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                Background="#7A131823" BorderBrush="{StaticResource SpecularBorder}" BorderThickness="1" CornerRadius="18"
+                VerticalAlignment="Center" HorizontalAlignment="Center" Width="344" Height="34">
           <DockPanel Margin="12,0">
-            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Foreground="#A4A8B2" FontSize="15"/>
-            <Border DockPanel.Dock="Right" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="5" Padding="6,2" VerticalAlignment="Center" Margin="6,0,0,0">
-              <TextBlock Text="Ctrl K" Foreground="#A4A8B2" FontSize="11" FontWeight="SemiBold"/>
+            <ContentPresenter Name="GlobalSearchIconHost" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+            <Border DockPanel.Dock="Right" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="6" Padding="6,1.5" VerticalAlignment="Center" Margin="6,0,0,0" Background="#28FFFFFF">
+              <TextBlock Text="Ctrl K" Foreground="#C4C9D6" FontSize="10" FontWeight="SemiBold"/>
             </Border>
-            <Button Name="ClearSearchBtn" DockPanel.Dock="Right" Content="✕" Click="ClearSearchClick"
-                    Background="Transparent" Foreground="#A4A8B2" Padding="5,2" FontSize="11" Visibility="Collapsed" VerticalAlignment="Center"/>
+            <Button Name="ClearSearchBtn" DockPanel.Dock="Right" Click="ClearSearchClick" Style="{StaticResource IconButton}"
+                    Width="22" Height="22" Visibility="Collapsed" VerticalAlignment="Center" Margin="2,0,0,0"/>
             <Grid>
-              <TextBlock x:Name="Hint" Text="Kanal, film veya dizi ara" IsHitTestVisible="False" Foreground="#989CA6" Margin="10,0" VerticalAlignment="Center"/>
-              <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" Padding="10,0" TextChanged="SearchChanged"/>
+              <TextBlock x:Name="Hint" Text="Kanal, film veya dizi ara" IsHitTestVisible="False" Foreground="#949AB0" Margin="9,0" VerticalAlignment="Center" FontSize="12.5"/>
+              <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" Padding="9,0" FontSize="12.5" TextChanged="SearchChanged"
+                       GotKeyboardFocus="GlobalSearchFocusChanged" LostKeyboardFocus="GlobalSearchFocusChanged"/>
             </Grid>
           </DockPanel>
         </Border>
-      </DockPanel>
 
-      <!-- Content Area -->
-      <Grid Grid.Row="1">
-        <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
-          <StackPanel Name="ContentStack" Margin="28,4,28,26"/>
-        </ScrollViewer>
+        <!-- Right: Appearance Settings + Custom Window Controls -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Name="SettingsBtn" Click="SettingsClick" Style="{StaticResource TitleBarButton}"
+                  Width="34" Height="30" Margin="0,0,4,0" ToolTip="Görünüm ve ayarlar"/>
+          <Border Width="1" Height="16" Background="#24FFFFFF" Margin="4,0,8,0" VerticalAlignment="Center"/>
+          <Button Name="MinBtn" Click="MinBtnClick" Style="{StaticResource TitleBarButton}" Margin="0,0,2,0" ToolTip="Simge durumuna küçült"/>
+          <Button Name="MaxBtn" Click="MaxBtnClick" Style="{StaticResource TitleBarButton}" Margin="0,0,2,0" ToolTip="Ekranı kapla"/>
+          <Button Name="CloseBtn" Click="CloseBtnClick" Style="{StaticResource TitleBarCloseButton}" ToolTip="Kapat"/>
+        </StackPanel>
+      </Grid>
+    </Border>
 
-        <!-- Live TV & Search Split View -->
-        <Grid Name="Browse" Visibility="Collapsed">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="292"/>
-            <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
-          <Border Background="#191A1E" BorderBrush="#26282F" BorderThickness="0,1,1,0" Padding="14,16">
-            <DockPanel>
-              <DockPanel DockPanel.Dock="Top" Margin="2,0,2,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button Name="EpgRefreshBtn" Click="RefreshEpgClick" Background="Transparent" Foreground="#A4A8B2"
-                          Padding="6,3" Margin="0,0,6,0" Visibility="Collapsed" ToolTip="Yayın rehberini yenile">
-                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"/>
-                  </Button>
-                  <Border Background="#2A2B31" CornerRadius="5" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Name="ChannelCount" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="#A0A4AE"/>
-                  </Border>
-                </StackPanel>
-                <TextBlock Name="BrowseTitle" Text="Kanallar" FontSize="17" FontWeight="Bold" VerticalAlignment="Center"/>
-              </DockPanel>
-              <TextBlock Name="EpgStatusBar" DockPanel.Dock="Top" Text="" FontSize="11" Foreground="#959AA6"
-                         Margin="2,0,2,8" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-              <Border Name="ChannelSearchBox" DockPanel.Dock="Top" Background="#131417" BorderBrush="#303139" BorderThickness="1" CornerRadius="7" Height="36" Margin="0,0,0,10">
-                <DockPanel Margin="10,0">
-                  <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="#9CA0AA" FontSize="13" VerticalAlignment="Center"/>
-                  <Grid>
-                    <TextBlock Name="ChannelSearchHint" Text="Kanal veya program ara" IsHitTestVisible="False" Foreground="#8C909B" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12"/>
-                    <TextBox Name="ChannelSearch" Background="Transparent" BorderThickness="0" Padding="8,0,4,0" FontSize="12" TextChanged="ChannelSearchChanged"/>
-                  </Grid>
-                </DockPanel>
-              </Border>
-              <WrapPanel Name="GroupChips" DockPanel.Dock="Top" Margin="0,0,0,10"/>
-              <ComboBox Name="Groups" SelectionChanged="Filter" Height="34" Margin="0,0,0,10" DockPanel.Dock="Top"/>
-              <ListBox Name="Rows" SelectionChanged="Selection" MouseDoubleClick="OpenRow">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="22"/>
-                        <ColumnDefinition Width="42"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="0" Text="{Binding IndexLabel}" Foreground="#8E929C" FontSize="11" VerticalAlignment="Center"/>
-                      <Border Grid.Column="1" Width="36" Height="30" CornerRadius="5" Background="{Binding BadgeBg}" ClipToBounds="True" HorizontalAlignment="Left">
-                        <Grid>
-                          <TextBlock Text="{Binding BadgeText}" Foreground="White" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0"/>
-                          <Image Source="{Binding LogoImage}" Stretch="Uniform" Margin="2"/>
-                        </Grid>
-                      </Border>
-                      <StackPanel Grid.Column="2" Margin="6,0,4,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13"/>
-                        <TextBlock Text="{Binding Subtitle}" Foreground="#A4A8B2" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                      </StackPanel>
-                      <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding PlayingVisibility}">
-                        <Border Width="2" Height="6" Background="{StaticResource Lime}" CornerRadius="1" VerticalAlignment="Bottom" Margin="1,0"/>
-                        <Border Width="2" Height="11" Background="{StaticResource Lime}" CornerRadius="1" VerticalAlignment="Bottom" Margin="1,0"/>
-                        <Border Width="2" Height="8" Background="{StaticResource Lime}" CornerRadius="1" VerticalAlignment="Bottom" Margin="1,0"/>
-                      </StackPanel>
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
+    <!-- Main Shell (Row 1) -->
+    <Grid Name="ShellGrid" Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="RailCol" Width="216"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <!-- Collapsible Material 3 Liquid Glass Navigation Rail -->
+      <Border Name="Rail" Grid.Column="0" Background="#7A10141D" BorderBrush="#1CFFFFFF" BorderThickness="0,0,1,0" Padding="11,14">
+        <DockPanel>
+          <!-- Sliding Active Pill + Navigation Stack -->
+          <Grid Name="NavHost" DockPanel.Dock="Top">
+            <Border Name="NavActivePill" Height="42" VerticalAlignment="Top" CornerRadius="12"
+                    Background="#22301C" BorderBrush="#425E32" BorderThickness="1" IsHitTestVisible="False">
+              <Border.RenderTransform>
+                <TranslateTransform x:Name="NavPillTransform" Y="2"/>
+              </Border.RenderTransform>
+              <Border Name="NavPillAccentBar" Width="3.5" Height="20" CornerRadius="2"
+                      Background="{StaticResource Lime}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="5,0,0,0"/>
+            </Border>
+            <StackPanel Name="Nav"/>
+          </Grid>
+
+          <!-- Bottom Actions -->
+          <StackPanel DockPanel.Dock="Bottom">
+            <DockPanel Name="LanguageRow" Margin="6,0,4,8">
+              <ContentPresenter Name="LanguageIconHost" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="2,0,8,0"/>
+              <ComboBox Name="LanguagePicker" Height="30" FontSize="12" SelectionChanged="LanguageChanged"/>
             </DockPanel>
-          </Border>
-          <ScrollViewer Grid.Column="1" Name="DetailsScroll" Background="#141518" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid Name="Details" Margin="28,22,28,26"/>
+            <Button Name="ShortcutsBtn" Click="ShortcutsClick" Background="Transparent" Foreground="#B4B8C2"
+                    HorizontalContentAlignment="Left" Padding="11,9" Margin="0,0,0,8">
+              <StackPanel Orientation="Horizontal">
+                <ContentPresenter Name="ShortcutsIconHost" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <TextBlock Name="ShortcutsLabel" Text="Kısayollar" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Border Height="1" Background="#1CFFFFFF" Margin="6,0,6,11"/>
+            <Button Name="SourceStatusBtn" Click="SourceStatusClick" Background="Transparent" BorderThickness="0"
+                    HorizontalContentAlignment="Left" Padding="9,4" Margin="0,0,0,8" Cursor="Hand">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Name="SourceDot" Width="8" Height="8" Fill="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                <TextBlock Name="SourceStatus" Text="Örnek katalog" FontSize="12" Foreground="#BAC0CE" TextTrimming="CharacterEllipsis" MaxWidth="150"/>
+              </StackPanel>
+            </Button>
+            <Button Name="AddSourceBtn" Click="SourceClick" Style="{StaticResource Primary}" Padding="12,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <ContentPresenter Name="AddSourceIconHost" VerticalAlignment="Center"/>
+                <TextBlock Name="AddSourceLabel" Text="Kaynak ekle" FontWeight="Bold" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <Border/>
+        </DockPanel>
+      </Border>
+
+      <!-- Right Workspace -->
+      <Grid Grid.Column="1" Name="Work">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="54"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Sub-Header + Liquid Shimmer Progress Bar -->
+        <Grid Grid.Row="0">
+          <DockPanel Margin="26,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Name="HeadingIconPill" Width="32" Height="32" CornerRadius="10" Background="#22301C" BorderBrush="#425E32" BorderThickness="1" Margin="0,0,11,0" VerticalAlignment="Center">
+                <ContentPresenter Name="HeadingIconHost" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <TextBlock Text="{Binding Heading}" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
+            </StackPanel>
+          </DockPanel>
+          <Grid Name="LoadingShimmerBar" Height="2.5" VerticalAlignment="Bottom" ClipToBounds="True" Visibility="Collapsed" Background="#1CFFFFFF">
+            <Border Width="260" HorizontalAlignment="Left" CornerRadius="2">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                  <GradientStop Color="#00BDF574" Offset="0"/>
+                  <GradientStop Color="#EEBDF574" Offset="0.5"/>
+                  <GradientStop Color="#0038BDF8" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+              <Border.RenderTransform>
+                <TranslateTransform x:Name="ShimmerTransform" X="-260"/>
+              </Border.RenderTransform>
+            </Border>
+          </Grid>
+        </Grid>
+
+        <!-- Content Area -->
+        <Grid Grid.Row="1">
+          <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+            <StackPanel Name="ContentStack" Margin="26,4,26,30"/>
           </ScrollViewer>
+
+          <!-- Live TV & Search Split View -->
+          <Grid Name="Browse" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="300"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="#7A11151F" BorderBrush="#22FFFFFF" BorderThickness="0,1,1,0" Padding="14,15">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="2,0,2,8">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Name="EpgRefreshBtn" Click="RefreshEpgClick" Style="{StaticResource IconButton}"
+                            Width="28" Height="28" Margin="0,0,6,0" Visibility="Collapsed" ToolTip="Yayın rehberini yenile"/>
+                    <Border Background="#2CFFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,2" VerticalAlignment="Center">
+                      <TextBlock Name="ChannelCount" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="#D4D9E6"/>
+                    </Border>
+                  </StackPanel>
+                  <TextBlock Name="BrowseTitle" Text="Kanallar" FontSize="17" FontWeight="Bold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock Name="EpgStatusBar" DockPanel.Dock="Top" Text="" FontSize="11" Foreground="#959AA6"
+                           Margin="2,0,2,8" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                <Border Name="ChannelSearchBox" DockPanel.Dock="Top" Background="#800D1017" BorderBrush="{StaticResource SpecularBorder}" BorderThickness="1" CornerRadius="10" Height="36" Margin="0,0,0,10">
+                  <DockPanel Margin="10,0">
+                    <ContentPresenter Name="ChannelSearchIconHost" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                    <Grid>
+                      <TextBlock Name="ChannelSearchHint" Text="Kanal veya program ara" IsHitTestVisible="False" Foreground="#8A90A0" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                      <TextBox Name="ChannelSearch" Background="Transparent" BorderThickness="0" Padding="8,0,4,0" FontSize="12" TextChanged="ChannelSearchChanged"/>
+                    </Grid>
+                  </DockPanel>
+                </Border>
+                <WrapPanel Name="SearchKindChips" DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="Collapsed"/>
+                <WrapPanel Name="GroupChips" DockPanel.Dock="Top" Margin="0,0,0,10"/>
+                <ComboBox Name="Groups" SelectionChanged="Filter" Height="34" Margin="0,0,0,10" DockPanel.Dock="Top"/>
+                <Button Name="SearchShowMoreBtn" DockPanel.Dock="Bottom" Click="SearchShowMoreClick" Style="{StaticResource M3PillButton}"
+                        Padding="10,6" Margin="0,8,0,0" FontSize="12" Visibility="Collapsed" HorizontalContentAlignment="Center"/>
+                <TextBlock Name="SearchCapNote" DockPanel.Dock="Bottom" FontSize="11" Foreground="#959AA6"
+                           HorizontalAlignment="Center" Margin="0,6,0,0" Visibility="Collapsed"/>
+                <ListBox Name="Rows" SelectionChanged="Selection" MouseDoubleClick="OpenRow">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="26"/>
+                          <ColumnDefinition Width="44"/>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{Binding IndexLabel}" Foreground="#8E929C" FontSize="11" VerticalAlignment="Center"/>
+                        <Border Grid.Column="1" Width="38" Height="30" CornerRadius="7" Background="{Binding BadgeBg}" ClipToBounds="True" HorizontalAlignment="Left" BorderBrush="#26FFFFFF" BorderThickness="1">
+                          <Grid>
+                            <TextBlock Text="{Binding BadgeText}" Foreground="White" FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0"/>
+                            <Image Source="{Binding LogoImage}" Stretch="Uniform" Margin="2"/>
+                          </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="2" Margin="6,0,4,0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13"/>
+                          <TextBlock Text="{Binding Subtitle}" Foreground="#9CA1AE" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                          <DockPanel Visibility="{Binding EpgProgressVisibility}" Margin="0,4,6,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding RemainingText}" Foreground="#8FA1B3" FontSize="9.5" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            <Grid Height="3" VerticalAlignment="Center" Background="#28FFFFFF">
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{Binding EpgProgressLength}"/>
+                                <ColumnDefinition Width="{Binding EpgRemainingLength}"/>
+                              </Grid.ColumnDefinitions>
+                              <Border Grid.Column="0" Background="{StaticResource Coral}" CornerRadius="1.5"/>
+                            </Grid>
+                          </DockPanel>
+                        </StackPanel>
+                        <Button Grid.Column="3" Click="RowFavClick" Tag="{Binding Media.Id}" Style="{StaticResource IconButton}"
+                                Width="24" Height="24" Margin="2,0,2,0" Opacity="{Binding FavoriteOpacity}"
+                                VerticalAlignment="Center" Content="{Binding FavoriteIcon}" ToolTip="Favori"/>
+                        <!-- Animated Equalizer Bars (Only Active When Row Is Playing & Animations Enabled) -->
+                        <StackPanel x:Name="EqPanel" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding PlayingVisibility}" Height="14">
+                          <Border x:Name="Eq1" Width="2.5" Height="12" Background="{StaticResource Lime}" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="1,0" RenderTransformOrigin="0.5,1">
+                            <Border.RenderTransform><ScaleTransform ScaleY="0.5"/></Border.RenderTransform>
+                          </Border>
+                          <Border x:Name="Eq2" Width="2.5" Height="12" Background="{StaticResource Lime}" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="1,0" RenderTransformOrigin="0.5,1">
+                            <Border.RenderTransform><ScaleTransform ScaleY="0.9"/></Border.RenderTransform>
+                          </Border>
+                          <Border x:Name="Eq3" Width="2.5" Height="12" Background="{StaticResource Lime}" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="1,0" RenderTransformOrigin="0.5,1">
+                            <Border.RenderTransform><ScaleTransform ScaleY="0.65"/></Border.RenderTransform>
+                          </Border>
+                        </StackPanel>
+                      </Grid>
+                      <DataTemplate.Triggers>
+                        <MultiDataTrigger>
+                          <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding PlayingVisibility}" Value="Visible"/>
+                            <Condition Binding="{Binding AnimateEqualizer}" Value="True"/>
+                          </MultiDataTrigger.Conditions>
+                          <MultiDataTrigger.EnterActions>
+                            <BeginStoryboard x:Name="EqStory">
+                              <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                <DoubleAnimation Storyboard.TargetName="Eq1" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.3" To="1.0" Duration="0:0:0.42"/>
+                                <DoubleAnimation Storyboard.TargetName="Eq2" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1.0" To="0.35" Duration="0:0:0.54"/>
+                                <DoubleAnimation Storyboard.TargetName="Eq3" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.45" To="0.95" Duration="0:0:0.37"/>
+                              </Storyboard>
+                            </BeginStoryboard>
+                          </MultiDataTrigger.EnterActions>
+                          <MultiDataTrigger.ExitActions>
+                            <StopStoryboard BeginStoryboardName="EqStory"/>
+                          </MultiDataTrigger.ExitActions>
+                        </MultiDataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+            </Border>
+            <ScrollViewer Grid.Column="1" Name="DetailsScroll" Background="Transparent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <Grid Name="Details" Margin="26,20,26,28"/>
+            </ScrollViewer>
+          </Grid>
+
+          <!-- In-Window Movie / Series / Channel Detail View -->
+          <Grid Name="InlineDetailLayer" Visibility="Collapsed" Background="Transparent">
+            <ScrollViewer Name="InlineDetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+              <StackPanel Name="InlineDetailHost" Margin="26,8,26,34" MaxWidth="1120" HorizontalAlignment="Stretch"/>
+            </ScrollViewer>
+          </Grid>
         </Grid>
       </Grid>
     </Grid>
 
-    <!-- Playback Overlay (Windowed docked or True Fullscreen) -->
-    <Grid Name="Playback" Grid.Column="1" Visibility="Collapsed" Background="#0E1013"
-          PreviewMouseMove="PlaybackMouseMove">
+    <!-- Floating Liquid Glass Playback Overlay (Windowed in Row 1 Col 1, or True Fullscreen Spanning Whole Window) -->
+    <Grid Name="Playback" Grid.Row="1" Grid.Column="0" Visibility="Collapsed" Background="#0A0C10"
+          PreviewMouseMove="PlaybackMouseMove" PreviewMouseLeftButtonDown="PlaybackMouseDown" PreviewMouseWheel="PlaybackMouseWheel">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
-      <Border Name="PlayerTitle" Grid.Row="0" Background="#14161A" BorderBrush="#1CFFFFFF" BorderThickness="0,0,0,1" Padding="16,10">
+      <Border Name="PlayerTitle" Grid.Row="0" Background="#13161C" Padding="15,8,8,8"
+              BorderBrush="#29FFFFFF" BorderThickness="0,0,0,1">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Name="PlayerFavBtn" Content="☆   Listem" Click="PlayerFavClick" Padding="12,7" Margin="0,0,8,0"/>
-            <Button Name="ClosePlayerBtn" Click="StopClick" Content="✕   Kapat" Padding="12,7"/>
+            <Border Name="QualityBadge" Background="#2438BDF8" BorderBrush="#5538BDF8" BorderThickness="1" CornerRadius="4"
+                    Padding="5,2" Margin="0,0,8,0" Visibility="Collapsed" VerticalAlignment="Center">
+              <TextBlock Name="QualityBadgeText" Text="HD" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Cyan}"/>
+            </Border>
+            <Button Name="PlayerFavBtn" Click="PlayerFavClick" Style="{StaticResource IconButton}" Width="34" Height="32"
+                    ToolTip="{Binding Text, ElementName=PlayerFavLabel}" AutomationProperties.Name="{Binding Text, ElementName=PlayerFavLabel}">
+              <Grid>
+                <ContentPresenter Name="PlayerFavIconHost" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                <TextBlock Name="PlayerFavLabel" Visibility="Collapsed"/>
+              </Grid>
+            </Button>
+            <Button Name="ClosePlayerBtn" Click="StopClick" Style="{StaticResource IconButton}" Width="34" Height="32"
+                    ToolTip="{Binding Text, ElementName=ClosePlayerLabel}" AutomationProperties.Name="{Binding Text, ElementName=ClosePlayerLabel}">
+              <Grid>
+                <ContentPresenter Name="ClosePlayerIconHost" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                <TextBlock Name="ClosePlayerLabel" Visibility="Collapsed"/>
+              </Grid>
+            </Button>
           </StackPanel>
           <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-            <TextBlock Text="{Binding NowPlaying}" FontWeight="Bold" FontSize="19" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Text="{Binding NowPlayingSub}" Foreground="#A4A8B2" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding NowPlaying}" FontWeight="Bold" FontSize="18" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding NowPlayingSub}" Foreground="#AEB4C4" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </DockPanel>
       </Border>
 
-      <v:VideoView Name="Video" Grid.Row="1"/>
+      <Grid Name="VideoSurface" Grid.Row="1" Margin="0" Background="Black">
+        <v:VideoView Name="VlcVideo" Visibility="Collapsed" Background="Black"/>
+      </Grid>
 
-      <Border Name="PlayerControls" Grid.Row="2" Background="#14161A" BorderBrush="#1CFFFFFF" BorderThickness="0,1,0,0" Padding="14,10,14,12">
-        <StackPanel>
-          <Slider Name="Timeline" Maximum="1000" IsMoveToPointEnabled="True" Margin="0,0,0,8" ValueChanged="Scrub"/>
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button Name="PauseButton" Content="Ⅱ" Style="{StaticResource Primary}" Click="PauseClick" Width="44" Height="34" Padding="0"/>
-              <Button Name="Back10Btn" Content="↺ 10" Click="SeekBackClick" Padding="9,6" Margin="7,0,0,0" ToolTip="10 saniye geri (Sol ok)"/>
-              <Button Name="Fwd10Btn" Content="10 ↻" Click="SeekFwdClick" Padding="9,6" Margin="6,0,0,0" ToolTip="10 saniye ileri (Sağ ok)"/>
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button Name="AudioTrackBtn" Content="Ses" Click="AudioTrackBtnClick" Padding="10,7" Margin="0,0,6,0" ToolTip="Ses izi seç"/>
-              <Popup Name="AudioPopup" PlacementTarget="{Binding ElementName=AudioTrackBtn}" Placement="Top"
-                     StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
-                     Opened="TrackPopupStateChanged" Closed="AudioPopupClosed">
-                <Border MinWidth="210" MaxWidth="320" MaxHeight="280" Margin="0,0,0,6"
-                        Background="#171A1F" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="9" Padding="6">
-                  <StackPanel>
-                    <TextBlock Name="AudioPopupTitle" Text="Ses izi" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
-                    <ListBox Name="AudioTrackList" DisplayMemberPath="Label" SelectionChanged="AudioTrackSelected" MaxHeight="220"/>
-                  </StackPanel>
-                </Border>
-              </Popup>
-
-              <Button Name="SubtitleTrackBtn" Content="Altyazı" Click="SubtitleTrackBtnClick" Padding="10,7" Margin="0,0,8,0" ToolTip="Altyazı izi seç"/>
-              <Popup Name="SubtitlePopup" PlacementTarget="{Binding ElementName=SubtitleTrackBtn}" Placement="Top"
-                     StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
-                     Opened="TrackPopupStateChanged" Closed="SubtitlePopupClosed">
-                <Border MinWidth="210" MaxWidth="320" MaxHeight="280" Margin="0,0,0,6"
-                        Background="#171A1F" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="9" Padding="6">
-                  <StackPanel>
-                    <TextBlock Name="SubtitlePopupTitle" Text="Altyazı" FontSize="12" FontWeight="SemiBold" Foreground="#A4A8B2" Margin="8,4,8,6"/>
-                    <ListBox Name="SubtitleTrackList" DisplayMemberPath="Label" SelectionChanged="SubtitleTrackSelected" MaxHeight="220"/>
-                  </StackPanel>
-                </Border>
-              </Popup>
-
-              <Button Name="MuteBtn" FontFamily="Segoe MDL2 Assets" Content="&#xE767;" Click="MuteClick" Width="34" Height="34" Padding="0" ToolTip="Sesi aç / kapat (M)"/>
-              <Slider Name="Sound" Width="88" Maximum="100" Value="70" ValueChanged="SoundChange" VerticalAlignment="Center" Margin="7,0,10,0" ToolTip="Ses düzeyi"/>
-              <Button Name="Full" Content="⛶   Tam ekran" Click="FullClick" Padding="11,7" ToolTip="Tam ekran (F)"/>
-            </StackPanel>
-            <DockPanel VerticalAlignment="Center" Margin="12,0">
-              <Button Name="RetryBtn" DockPanel.Dock="Right" Content="↻   Yeniden dene" Click="RetryClick"
-                      Style="{StaticResource Outline}" Padding="10,5" Margin="10,0,0,0" Visibility="Collapsed" VerticalAlignment="Center"/>
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Name="LiveBadge" Background="#911E30" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" Visibility="Collapsed" VerticalAlignment="Center">
-                  <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="6" Height="6" Fill="White" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Name="LiveBadgeText" Text="CANLI" FontSize="11" FontWeight="Bold" Foreground="White"/>
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="{Binding Status}" Foreground="#D4D7DF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      <Border Name="PlayerControls" Grid.Row="2" Height="44"
+              Background="#13161C" BorderBrush="#29FFFFFF" BorderThickness="0,1,0,0" Padding="7,0">
+        <Border.Resources>
+          <Style x:Key="PlayerIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+          </Style>
+          <Style x:Key="PlayerOptionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="7,5"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+          </Style>
+        </Border.Resources>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Name="PauseButton" Style="{StaticResource Primary}" Click="PauseClick" Width="34" Height="30" Padding="0"
+                    AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Button Name="PrevChannelBtn" Click="PrevChannelClick" Style="{StaticResource PlayerIconButton}"
+                    Margin="3,0,0,0" Visibility="Collapsed" ToolTip="Önceki kanal"/>
+            <Button Name="NextChannelBtn" Click="NextChannelClick" Style="{StaticResource PlayerIconButton}"
+                    Visibility="Collapsed" ToolTip="Sonraki kanal"/>
+            <Button Name="Back10Btn" Click="SeekBackClick" Style="{StaticResource PlayerIconButton}"
+                    Width="34" Margin="3,0,0,0" ToolTip="10 saniye geri (Sol ok)">
+              <StackPanel Orientation="Horizontal">
+                <ContentPresenter Name="Back10IconHost" VerticalAlignment="Center"/>
+                <TextBlock Text="10" FontSize="9.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </StackPanel>
-            </DockPanel>
+            </Button>
+            <Button Name="Fwd10Btn" Click="SeekFwdClick" Style="{StaticResource PlayerIconButton}"
+                    Width="34" ToolTip="10 saniye ileri (Sağ ok)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="10" FontSize="9.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <ContentPresenter Name="Fwd10IconHost" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Name="MuteBtn" Style="{StaticResource PlayerIconButton}" Click="MuteClick" ToolTip="Sesi aç / kapat (M)"/>
+            <Slider Name="Sound" Width="60" Maximum="100" Value="70" SmallChange="5" LargeChange="10"
+                    IsMoveToPointEnabled="True" ValueChanged="SoundChange" PreviewMouseWheel="PlaybackMouseWheel"
+                    VerticalAlignment="Center" ToolTip="Ses düzeyi" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+          </StackPanel>
+
+          <DockPanel Name="LiveControls" Grid.Column="1" VerticalAlignment="Center" Margin="11,0,5,0" Visibility="Collapsed">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,8,0" VerticalAlignment="Center">
+              <Ellipse Name="LivePulseDot" Width="6" Height="6" Fill="{StaticResource Coral}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+              <TextBlock Name="LiveBadgeText" Text="CANLI" FontSize="10.5" FontWeight="Bold" Foreground="#F4F5F7" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Foreground="#B7BDCA" FontSize="11.5"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
           </DockPanel>
-        </StackPanel>
+
+          <Grid Name="VodControls" Grid.Column="1" Margin="11,0,7,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" MaxWidth="122"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" Foreground="#D8DCE6" FontSize="11.5"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <Slider Name="Timeline" Grid.Column="1" Maximum="1000" IsMoveToPointEnabled="True" ValueChanged="Scrub"
+                    VerticalAlignment="Center" MouseMove="TimelineMouseMove" MouseLeave="TimelineMouseLeave"/>
+            <Popup Name="TimelineHoverPopup" PlacementTarget="{Binding ElementName=Timeline}" Placement="Top"
+                   VerticalOffset="-4" AllowsTransparency="True" IsHitTestVisible="False">
+              <Border Background="#EE151A26" BorderBrush="{StaticResource LineStrong}" BorderThickness="1" CornerRadius="4" Padding="6,2">
+                <TextBlock Name="TimelineHoverText" Text="00:00:00" FontSize="10.5" FontWeight="SemiBold" Foreground="White"/>
+              </Border>
+            </Popup>
+          </Grid>
+
+          <Button Name="RetryBtn" Grid.Column="2" Click="RetryClick" Style="{StaticResource PlayerIconButton}"
+                  Visibility="Collapsed" ToolTip="Yeniden dene">
+            <ContentPresenter Name="RetryIconHost"/>
+          </Button>
+
+          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Name="SubtitleTrackBtn" Click="SubtitleTrackBtnClick" Style="{StaticResource PlayerIconButton}" ToolTip="Altyazı izi seç">
+              <Grid>
+                <ContentPresenter Name="SubtitleIconHost" VerticalAlignment="Center"/>
+                <Ellipse Name="SubtitleActiveDot" Width="5" Height="5" Fill="{StaticResource Lime}"
+                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0" Visibility="Collapsed"/>
+              </Grid>
+            </Button>
+            <TextBlock Name="SubtitleTrackLabel" Text="Altyazı" Visibility="Collapsed"/>
+            <Popup Name="SubtitlePopup" PlacementTarget="{Binding ElementName=SubtitleTrackBtn}" Placement="Top"
+                   VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+                   Opened="TrackPopupStateChanged" Closed="SubtitlePopupClosed">
+              <Border MinWidth="210" MaxWidth="300" Background="#FA171B24" BorderBrush="{StaticResource LineStrong}"
+                      BorderThickness="1" CornerRadius="8" Padding="7" KeyboardNavigation.TabNavigation="Cycle"
+                      PreviewKeyDown="PlayerPopupPreviewKeyDown">
+                <StackPanel>
+                  <TextBlock Name="SubtitlePopupTitle" Text="Altyazı" FontSize="12" FontWeight="SemiBold"
+                             Foreground="#B7BDCA" Margin="7,4,7,6"/>
+                  <ListBox Name="SubtitleTrackList" DisplayMemberPath="Label" SelectionChanged="SubtitleTrackSelected" MaxHeight="210"
+                           AutomationProperties.Name="{Binding Text, ElementName=SubtitleTrackLabel}"/>
+                </StackPanel>
+              </Border>
+            </Popup>
+
+            <Button Name="PlayerSettingsBtn" Click="PlayerSettingsBtnClick" Style="{StaticResource PlayerIconButton}" ToolTip="Ayarlar"/>
+            <Popup Name="AudioPopup" PlacementTarget="{Binding ElementName=PlayerSettingsBtn}" Placement="Top"
+                   VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+                   Opened="TrackPopupStateChanged" Closed="AudioPopupClosed">
+              <Border Width="316" Background="#FA171B24" BorderBrush="{StaticResource LineStrong}"
+                      BorderThickness="1" CornerRadius="8" Padding="7" KeyboardNavigation.TabNavigation="Cycle"
+                      PreviewKeyDown="PlayerPopupPreviewKeyDown">
+                <ScrollViewer Name="AudioPopupScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="440">
+                  <StackPanel>
+                    <TextBlock Name="AudioPopupTitle" Text="Ayarlar" FontSize="13" FontWeight="Bold" Margin="7,4,7,8"/>
+                    <StackPanel Name="AudioTrackHeader" Orientation="Horizontal" Margin="7,0,7,4">
+                      <ContentPresenter Name="AudioIconHost" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                      <TextBlock Name="AudioTrackLabel" Text="Ses" FontSize="12" Foreground="#B7BDCA" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <ListBox Name="AudioTrackList" DisplayMemberPath="Label" SelectionChanged="AudioTrackSelected" MaxHeight="118"
+                             AutomationProperties.Name="{Binding Text, ElementName=AudioTrackLabel}"/>
+                    <TextBlock Name="AudioTrackUnavailable" FontSize="11.5" Foreground="#B7BDCA" Margin="7,0,7,3"/>
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,6"/>
+                    <Button Name="AspectBtn" Click="AspectBtnClick" Style="{StaticResource PlayerOptionButton}" ToolTip="Görüntü oranı">
+                      <DockPanel LastChildFill="True">
+                        <TextBlock Name="AspectLabel" DockPanel.Dock="Right" Text="Auto" Foreground="#B7BDCA" Margin="8,0,0,0"/>
+                        <ContentPresenter Name="AspectIconHost" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Text="{Binding ToolTip, ElementName=AspectBtn}" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                    </Button>
+                    <Button Name="SpeedBtn" Click="SpeedBtnClick" Style="{StaticResource PlayerOptionButton}"
+                            Visibility="Collapsed" ToolTip="Oynatma hızı">
+                      <DockPanel LastChildFill="True">
+                        <TextBlock Name="SpeedLabel" DockPanel.Dock="Right" Text="1×" Foreground="#B7BDCA" Margin="8,0,0,0"/>
+                        <ContentPresenter Name="SpeedIconHost" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Text="{Binding ToolTip, ElementName=SpeedBtn}" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                    </Button>
+                    <Button Name="SleepBtn" Click="SleepBtnClick" Style="{StaticResource PlayerOptionButton}" ToolTip="Uyku zamanlayıcısı">
+                      <DockPanel LastChildFill="True">
+                        <TextBlock Name="SleepLabel" DockPanel.Dock="Right" Foreground="{StaticResource Amber}" Margin="8,0,0,0" Visibility="Collapsed"/>
+                        <ContentPresenter Name="SleepIconHost" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Name="SleepOptionLabel" Text="Uyku zamanlayıcısı" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                    </Button>
+                    <Button Name="LastChannelBtn" Click="LastChannelClick" Style="{StaticResource PlayerOptionButton}"
+                            Visibility="Collapsed" ToolTip="Önceki canlı kanala dön (Backspace)">
+                      <DockPanel>
+                        <ContentPresenter Name="LastChannelIconHost" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Text="{Binding ToolTip, ElementName=LastChannelBtn}" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                    </Button>
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,6"/>
+                    <DockPanel Margin="7,2,7,2">
+                      <Border Name="EnhKindBadge" DockPanel.Dock="Right" CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
+                              Background="#24BDF574" BorderBrush="#4ABDF574" BorderThickness="1">
+                        <TextBlock Name="EnhKindBadgeText" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
+                      </Border>
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ContentPresenter Name="EnhSectionIconHost" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Name="EnhSectionTitle" FontSize="12" FontWeight="SemiBold" Foreground="#DCE0EA" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </DockPanel>
+                    <TextBlock Name="EnhScopeHint" FontSize="10.5" Foreground="#8E95A5" Margin="7,0,7,6" TextWrapping="Wrap"/>
+                    <StackPanel Margin="7,2,7,4">
+                      <CheckBox Name="EnhMotionToggle" FontSize="12" Checked="EnhToggleChanged" Unchecked="EnhToggleChanged" ToolTipService.ShowOnDisabled="True"/>
+                      <Border Name="EnhMotionReasonBox" Margin="27,3,0,0" CornerRadius="5" Padding="6,3" Visibility="Collapsed">
+                        <TextBlock Name="EnhMotionReason" FontSize="10.5" TextWrapping="Wrap"/>
+                      </Border>
+                    </StackPanel>
+                    <StackPanel Margin="7,2,7,4">
+                      <CheckBox Name="EnhUpscaleToggle" FontSize="12" Checked="EnhToggleChanged" Unchecked="EnhToggleChanged" ToolTipService.ShowOnDisabled="True"/>
+                      <Border Name="EnhUpscaleReasonBox" Margin="27,3,0,0" CornerRadius="5" Padding="6,3" Visibility="Collapsed">
+                        <TextBlock Name="EnhUpscaleReason" FontSize="10.5" TextWrapping="Wrap"/>
+                      </Border>
+                    </StackPanel>
+                    <StackPanel Margin="7,2,7,4">
+                      <CheckBox Name="EnhDeblockToggle" FontSize="12" Checked="EnhToggleChanged" Unchecked="EnhToggleChanged" ToolTipService.ShowOnDisabled="True"/>
+                      <Border Name="EnhDeblockReasonBox" Margin="27,3,0,0" CornerRadius="5" Padding="6,3" Visibility="Collapsed">
+                        <TextBlock Name="EnhDeblockReason" FontSize="10.5" TextWrapping="Wrap"/>
+                      </Border>
+                    </StackPanel>
+                    <StackPanel Margin="7,2,7,4">
+                      <CheckBox Name="EnhHdrToggle" FontSize="12" Checked="EnhToggleChanged" Unchecked="EnhToggleChanged" ToolTipService.ShowOnDisabled="True"/>
+                      <Border Name="EnhHdrReasonBox" Margin="27,3,0,0" CornerRadius="5" Padding="6,3" Visibility="Collapsed">
+                        <TextBlock Name="EnhHdrReason" FontSize="10.5" TextWrapping="Wrap"/>
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
+                </ScrollViewer>
+              </Border>
+            </Popup>
+
+            <Button Name="Full" Click="FullClick" Style="{StaticResource PlayerIconButton}" ToolTip="Tam ekran (F)">
+              <ContentPresenter Name="FullIconHost"/>
+            </Button>
+          </StackPanel>
+        </Grid>
       </Border>
     </Grid>
+
+    <!-- In-Window Liquid Glass Modal Overlay Host -->
+    <Grid Name="ModalLayer" Grid.Row="1" Visibility="Collapsed" Background="#B406080E"
+          MouseLeftButtonDown="ModalBackdropMouseDown">
+      <Grid Name="ModalCardHost" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"/>
+    </Grid>
+
+    <!-- Floating Material 3 Glass Toast / Snackbar (Always on Top) -->
+    <Border Name="ToastHost" Grid.Row="1" HorizontalAlignment="Center"
+             Background="#E8141A26" BorderBrush="{StaticResource SpecularBorder}" BorderThickness="1"
+            CornerRadius="8" Padding="15,9" Visibility="Collapsed" IsHitTestVisible="False">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="VerticalAlignment" Value="Bottom"/>
+          <Setter Property="Margin" Value="0,0,0,22"/>
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Visibility, ElementName=Playback}" Value="Visible">
+              <Setter Property="VerticalAlignment" Value="Top"/>
+              <Setter Property="Margin" Value="0,8,0,0"/>
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel Orientation="Horizontal">
+        <ContentPresenter Name="ToastIconHost" VerticalAlignment="Center" Margin="0,0,9,0"/>
+        <TextBlock Name="ToastText" Text="" FontSize="13" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Border>
   </Grid>
 </Window>

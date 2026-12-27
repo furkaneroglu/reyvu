@@ -73,6 +73,8 @@ try {
 
 - `%LOCALAPPDATA%\Reyvu\reyvu.db` geçmiş ve favoriler içindir. Test veya sıfırlama amacıyla kullanıcının kayıtlarını silme.
 - `%LOCALAPPDATA%\Reyvu\source.dat` isteğe bağlı kayıtlı kaynaktır. Windows DPAPI CurrentUser korumasını ve maskelemeyi koru. Kaynak adresleri parola içerebilir.
-- `REYVU_GPU=1` deneysel. Varsayılan işlemci üzerinden çözmedir.
+- `REYVU_GPU=1` deneysel. Varsayılan LibVLC için işlemci üzerinden çözmedir.
+- `Reyvu/libmpv/win-x64/libmpv-2.dll` (125 MB ikili dosya) Git dışında tutulur (`.gitignore`). DLL mevcutsa varsayılan motor `libmpv` (`gpu-next` + `d3d11`, `interpolation=no`), yoksa veya başlatma başarısız olursa otomatik `LibVLC 3.0.24` kullanılır.
+- Test ve teşhis amaçlı ortam değişkenleri: `REYVU_ENGINE=libmpv|libvlc` (tercih edilen motor), `REYVU_MPV_DLL=<yol>` (özel DLL veya geri dönüş testi).
 - Onaylanan yeni sürümde `Reyvu/Reyvu.csproj` sürümünü güncelle. `dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release/Reyvu-vX.Y` komutunda X.Y yerine yeni sürümü yaz. Yeni ve boş hedef kullan. Eski paketleri değiştirme.
 - ZIP içinde uygulamayı tek klasörde tut. `Reyvu.exe`, `libvlc/win-x64`, `Example` ve gerekli çalışma zamanı dosyalarını doğrula. Yerel deneme paketiyle kamuya açık dağıtımın içerik haklarını ayrı değerlendir.
