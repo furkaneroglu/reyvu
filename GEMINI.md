@@ -1,6 +1,6 @@
 # Reyvu · Antigravity için proje belleği
 
-Çalışma kökü `D:\Projects\IPTV Player`. Güncel ürün **Reyvu v1.0.0-rc.4** (yerel paket, kurulum `.exe`, ZIP ve GitHub ön sürümü hazır; son kararlı yayın `v0.5.0`), Windows x64 için ücretsiz ve açık kaynak (GPL-3.0) 5 dilli (TR/EN/DE/ES/FR) native IPTV oynatıcısı. GitHub deposu: `https://github.com/furkaneroglu/reyvu`. Yeni oturumda önce bu dosyayı oku. Sonraki okumaları göreve göre seç.
+Çalışma kökü `D:\Projects\IPTV Player`. Güncel ürün **Reyvu v1.0.0-rc.5** (yerel paket, kurulum `.exe`, ZIP ve GitHub ön sürümü hazır; son kararlı yayın `v0.5.0`), Windows x64 için ücretsiz ve açık kaynak (GPL-3.0) 5 dilli (TR/EN/DE/ES/FR) native IPTV oynatıcısı. GitHub deposu: `https://github.com/furkaneroglu/reyvu`. Yeni oturumda önce bu dosyayı oku. Sonraki okumaları göreve göre seç.
 
 ## Kesinleşen kararlar
 
@@ -17,7 +17,7 @@
 | Çözüm ve çalışan kod | [Reyvu.slnx](Reyvu.slnx), [Reyvu](Reyvu/Reyvu.csproj) |
 | Mimari, derleme, test, paketleme | [Geliştirme rehberi](docs/GELISTIRME.md) |
 | Mevcut özellikler ve kullanım | [Kullanım](Reyvu/KULLANIM.md) |
-| Son teslimin test kanıtları | [RC4 raporu](docs/Reyvu-1.0-RC4.md), [RC3 raporu](docs/Reyvu-1.0-RC3.md), [RC2 raporu](docs/Reyvu-1.0-RC2.md), [RC1 raporu](docs/Reyvu-1.0-RC1.md), [Neon v0.8 raporu](docs/Reyvu-Neon-0.8.md) |
+| Son teslimin test kanıtları | [RC5 raporu](docs/Reyvu-1.0-RC5.md), [RC4 raporu](docs/Reyvu-1.0-RC4.md), [RC3 raporu](docs/Reyvu-1.0-RC3.md), [RC2 raporu](docs/Reyvu-1.0-RC2.md), [RC1 raporu](docs/Reyvu-1.0-RC1.md), [Neon v0.8 raporu](docs/Reyvu-Neon-0.8.md) |
 | Üçüncü taraf lisans ve derleme bildirimi | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) |
 | Motor karşılaştırması (LibVLC vs libmpv) | [Motor karşılaştırması](docs/Reyvu-Motor-Karsilastirma.md) |
 | v2 mobil yol haritası | [Mobil mimari planı](docs/ROADMAP-V2-MOBIL.md) |

@@ -60,6 +60,7 @@ public interface IPlaybackBackend : IDisposable
     void SetDisplayRefreshHz(double hz);
     void ApplyMotionConfig(MotionPreset preset, bool active);
     void FlushInterpolationCache();
+    void ResyncAudioVideo();
     VideoSourceColorInfo ReadSourceColorInfo();
     void ApplyVideoEnhancements(VideoEnhancementPlan plan);
     PlaybackTelemetry ReadTelemetry();
@@ -71,6 +72,7 @@ public interface IPlaybackBackend : IDisposable
     event Action? Playing;
     event Action? TracksChanged;
     event Action? EndReached;
+    event Action? CacheResumed;
     event Action<string>? EncounteredError;
 }
 

@@ -98,6 +98,11 @@ public sealed class MotionPerformanceController
     public const int CleanWindowsToResumeFromPause = 12;
     public const int MaxRecoveriesPerSession = 2;
     public const double HighRefreshThresholdHz = 140.0;
+    public const double SevereAvSyncMs = 150.0;
+    public const int SevereAvSyncWindowsToPause = 2;
+    public const double HardResyncThresholdMs = 280.0;
+    public const int HardResyncWindows = 3;
+    public static readonly TimeSpan HardResyncCooldown = TimeSpan.FromSeconds(30);
 
     public bool UserEnabled { get; private set; }
     public bool BackendSupported { get; private set; } = true;
@@ -114,6 +119,9 @@ public sealed class MotionPerformanceController
     long _lastDropped;
     long _lastDelayed;
     int _stressedStreak;
+    int _severeAvSyncStreak;
+    int _hardResyncStreak;
+    DateTime _lastHardResyncUtc = DateTime.MinValue;
     int _cleanStreak;
     bool _lastEffectiveEnabled;
 
@@ -140,6 +148,8 @@ public sealed class MotionPerformanceController
         UserEnabled = enabled;
         RecoveryCount = 0;
         _stressedStreak = 0;
+        _severeAvSyncStreak = 0;
+        _hardResyncStreak = 0;
         _cleanStreak = 0;
         _hasBaseline = false;
         EffectiveTier = InitialTierForHz(TargetDisplayHz);
@@ -163,6 +173,7 @@ public sealed class MotionPerformanceController
 
         TargetDisplayHz = hz;
         _stressedStreak = 0;
+        _severeAvSyncStreak = 0;
         _cleanStreak = 0;
         _hasBaseline = false;
         if (EffectiveTier != MotionQualityTier.TemporarilyPaused)
@@ -178,6 +189,7 @@ public sealed class MotionPerformanceController
         IsTransitionFlushing = true;
         _flushUntilUtc = nowUtc + (hold ?? TimeSpan.FromMilliseconds(280));
         _stressedStreak = 0;
+        _severeAvSyncStreak = 0;
         _cleanStreak = 0;
         _hasBaseline = false;
         LastReason = "transition_flush";
@@ -220,11 +232,23 @@ public sealed class MotionPerformanceController
         _lastDropped = telemetry.DroppedFrames;
         _lastDelayed = telemetry.DelayedFrames;
 
+        bool severeAvSync = Math.Abs(telemetry.AvSyncMs) >= SevereAvSyncMs;
+        if (severeAvSync) _severeAvSyncStreak++;
+        else _severeAvSyncStreak = 0;
+
         bool stressed = deltaDrops >= 3 || deltaDelayed >= 8 || Math.Abs(telemetry.AvSyncMs) >= 60.0;
         bool clean = deltaDrops == 0 && deltaDelayed <= 1 && Math.Abs(telemetry.AvSyncMs) < 35.0;
 
         string reason = LastReason;
-        if (stressed)
+        if (_severeAvSyncStreak >= SevereAvSyncWindowsToPause && EffectiveTier < MotionQualityTier.TemporarilyPaused)
+        {
+            EffectiveTier = MotionQualityTier.TemporarilyPaused;
+            _stressedStreak = 0;
+            _severeAvSyncStreak = 0;
+            _cleanStreak = 0;
+            reason = "degraded_avsync_pause";
+        }
+        else if (stressed)
         {
             _cleanStreak = 0;
             _stressedStreak++;
@@ -279,6 +303,25 @@ public sealed class MotionPerformanceController
 
         bool finalEnabled = EffectiveTier != MotionQualityTier.TemporarilyPaused;
         return FinalizeDecision(finalEnabled, reason);
+    }
+
+    public bool ShouldTriggerHardResync(double avSyncMs, bool isLive, bool isPlaying, DateTime nowUtc)
+    {
+        if (isLive || !isPlaying || !double.IsFinite(avSyncMs) || Math.Abs(avSyncMs) < HardResyncThresholdMs)
+        {
+            _hardResyncStreak = 0;
+            return false;
+        }
+        if (nowUtc - _lastHardResyncUtc < HardResyncCooldown)
+            return false;
+
+        _hardResyncStreak++;
+        if (_hardResyncStreak < HardResyncWindows)
+            return false;
+
+        _hardResyncStreak = 0;
+        _lastHardResyncUtc = nowUtc;
+        return true;
     }
 
     MotionControlDecision FinalizeDecision(bool enabled, string reason)

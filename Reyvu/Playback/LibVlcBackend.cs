@@ -78,6 +78,7 @@ public sealed class LibVlcBackend : IPlaybackBackend
     public event Action? Playing;
     public event Action? TracksChanged;
     public event Action? EndReached;
+    public event Action? CacheResumed { add { } remove { } }
     public event Action<string>? EncounteredError;
 
     MediaPlayer EnsurePlayer()
@@ -268,6 +269,8 @@ public sealed class LibVlcBackend : IPlaybackBackend
     {
         try { return _player?.SetSpu(trackId) ?? false; } catch { return false; }
     }
+
+    public void ResyncAudioVideo() { }
 
     public long ReadProgressCounter()
     {

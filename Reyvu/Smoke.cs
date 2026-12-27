@@ -1109,6 +1109,14 @@ public partial class MainWindow
                     {
                         await Task.Delay(1200);
                         var tel1 = ReadBackendTelemetryForTest();
+                        if (tel1 != null && Math.Abs(tel1.AvSyncMs) >= 60.0)
+                        {
+                            await WaitUntil(() =>
+                            {
+                                tel1 = ReadBackendTelemetryForTest();
+                                return tel1 != null && Math.Abs(tel1.AvSyncMs) < 60.0;
+                            }, 2500);
+                        }
                         bool hzMatched = tel1 != null && Math.Abs(tel1.DisplayFps - CurrentMonitorHzForTest) < 1.5;
                         Check(hzMatched, $"Stage4 libmpv display-fps tracks primary monitor ({tel1?.DisplayFps:0.###} vs {CurrentMonitorHzForTest}Hz)");
                         Check(tel1 != null && Math.Abs(tel1.AvSyncMs) < 60.0, $"Stage4 audio sync within 60ms ({tel1?.AvSyncMs:0.##}ms)");

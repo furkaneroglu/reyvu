@@ -42,7 +42,7 @@
           <Image Source="Assets/reyvu-icon.png" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
           <TextBlock Text="reyvu" FontSize="20" FontWeight="Bold" Margin="8,-2,0,0" VerticalAlignment="Center"/>
           <Border Background="#24BDF574" BorderBrush="#4ABDF574" BorderThickness="1" CornerRadius="99" Padding="7,1.5" Margin="8,1,0,0" VerticalAlignment="Center">
-            <TextBlock Text="v1.0 RC4" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
+            <TextBlock Text="v1.0 RC5" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
           </Border>
         </StackPanel>
 

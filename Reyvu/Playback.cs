@@ -49,6 +49,7 @@ public partial class MainWindow
     readonly MotionPerformanceController motionControl = new();
     string lastMonitorDevice = "";
     int lastMonitorHz;
+    double lastMonitorExactHz;
     MotionQualityTier? lastAppliedMotionTier;
     bool lastAppliedMotionActive;
     VideoEnhancementSettings videoEnhancements = new();
@@ -406,7 +407,7 @@ public partial class MainWindow
                 }
                 UpdateLayout();
                 var hwnd = MpvVideo.EnsureVideoHwnd();
-                return new LibMpvBackend(hwnd, mpvDllPath);
+                return new LibMpvBackend(hwnd, mpvDllPath, Path.Combine(folder, "shader-cache"));
             },
             () =>
             {
@@ -449,6 +450,18 @@ public partial class MainWindow
             var sid = Volatile.Read(ref playbackSessionId);
             Dispatcher.BeginInvoke(() => OnPlayerTracksMaybeChanged(sid));
         };
+        target.CacheResumed += () =>
+        {
+            var sid = Volatile.Read(ref playbackSessionId);
+            Dispatcher.BeginInvoke(() => OnBackendCacheResumed(sid));
+        };
+    }
+
+    void OnBackendCacheResumed(int sessionId)
+    {
+        if (sessionId != playbackSessionId || backend == null || current == null) return;
+        motionControl.BeginTransitionFlush(DateTime.UtcNow, TimeSpan.FromMilliseconds(350));
+        lastAppliedMotionActive = false;
     }
 
     void Start(Media m, bool preserveFullscreen = false, bool isReconnectAttempt = false)
@@ -1118,6 +1131,12 @@ public partial class MainWindow
                 CancelPendingReconnectTimer();
                 RetryBtn.Visibility = Visibility.Collapsed;
             }
+            else if (motionControl.UserEnabled)
+            {
+                motionControl.BeginTransitionFlush(DateTime.UtcNow, TimeSpan.FromMilliseconds(250));
+                backend.FlushInterpolationCache();
+                lastAppliedMotionActive = false;
+            }
             backend.TogglePause();
         }
         WakeFullscreenChrome();
@@ -1492,19 +1511,22 @@ public partial class MainWindow
     void RefreshMonitorDisplayTarget(bool force = false)
     {
         var info = DisplayMonitorInfo.QueryForWindow(this);
+        double exactHz = info.ExactRefreshHz >= 23.0 && info.ExactRefreshHz <= 500.0 ? info.ExactRefreshHz : info.RefreshHz;
         bool changed = force ||
                        info.DeviceName != lastMonitorDevice ||
                        info.RefreshHz != lastMonitorHz ||
+                       Math.Abs(exactHz - lastMonitorExactHz) >= 0.01 ||
                        info.HdrStatus != lastMonitorHdrStatus;
         if (!changed) return;
 
         lastMonitorDevice = info.DeviceName;
         lastMonitorHz = info.RefreshHz;
+        lastMonitorExactHz = exactHz;
         lastMonitorHdrStatus = info.HdrStatus;
-        motionControl.UpdateDisplayHz(info.RefreshHz, DateTime.UtcNow);
+        motionControl.UpdateDisplayHz(exactHz, DateTime.UtcNow);
         if (backend != null)
         {
-            backend.SetDisplayRefreshHz(info.RefreshHz);
+            backend.SetDisplayRefreshHz(exactHz);
             ApplyMotionStateToBackend(force: true);
             ApplyVideoEnhancementsToBackend(force: true);
         }
@@ -1714,14 +1736,22 @@ public partial class MainWindow
         RefreshMonitorDisplayTarget();
         ApplyVideoEnhancementsToBackend();
         var telemetry = backend.ReadTelemetry();
+        var nowUtc = DateTime.UtcNow;
         bool prevPaused = motionControl.IsTemporarilyPaused;
-        var decision = motionControl.Evaluate(telemetry, DateTime.UtcNow);
+        var decision = motionControl.Evaluate(telemetry, nowUtc);
         if (decision.Changed || lastAppliedMotionActive != decision.EffectiveEnabled || lastAppliedMotionTier != decision.EffectiveTier)
             ApplyMotionStateToBackend();
         if (decision.Changed || prevPaused != motionControl.IsTemporarilyPaused)
         {
             UpdatePlayerEnhancementsUi();
             UpdateEnhancementActiveBadges();
+        }
+        if (Environment.GetEnvironmentVariable("REYVU_TEST") == null &&
+            motionControl.ShouldTriggerHardResync(telemetry.AvSyncMs, current.Kind == Kind.Live, backend.State == PlaybackState.Playing, nowUtc))
+        {
+            backend.ResyncAudioVideo();
+            motionControl.BeginTransitionFlush(nowUtc, TimeSpan.FromMilliseconds(400));
+            lastAppliedMotionActive = false;
         }
         if (statsHudVisible)
             UpdateStatsHud(telemetryOverride: telemetry);

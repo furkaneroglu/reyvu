@@ -1,10 +1,18 @@
-# Reyvu v1.0.0-rc.4 · Devir notları
+# Reyvu v1.0.0-rc.5 · Devir notları
 
 ## Mevcut durum
 
-**`v1.0.0-rc.4`** sürüm adayı yerel olarak derlendi, test edildi, paketlendi ve GitHub ön sürümü (`prerelease`) olarak yayınlandı (`release/Reyvu-v1.0-RC4/`, `release/Reyvu-1.0.0-rc.4-win-x64.zip`, `release/Reyvu-1.0.0-rc.4-Setup-win-x64.exe`, `release/SHA256SUMS-v1.0.0-rc.4.txt`, [Reyvu-1.0-RC4.md](Reyvu-1.0-RC4.md)). GitHub’daki son kararlı yayın `v0.5.0`’dır.
+**`v1.0.0-rc.5`** sürüm adayı yerel olarak derlendi, test edildi, paketlendi ve GitHub ön sürümü (`prerelease`) olarak yayınlandı (`release/Reyvu-v1.0-RC5/`, `release/Reyvu-1.0.0-rc.5-win-x64.zip`, `release/Reyvu-1.0.0-rc.5-Setup-win-x64.exe`, `release/SHA256SUMS-v1.0.0-rc.5.txt`, [Reyvu-1.0-RC5.md](Reyvu-1.0-RC5.md)). GitHub’daki son kararlı yayın `v0.5.0`’dır.
 
-> Not: Kullanıcı talebiyle `release/` altındaki eski yerel paketler (v0.1–RC3) RC4 doğrulandıktan sonra temizlendi; `%LOCALAPPDATA%\Reyvu\` kullanıcı profili korundu ve masaüstü kısayolu `release/Reyvu-v1.0-RC4/Reyvu.exe` hedefine güncellendi.
+> Not: `release/Reyvu-v1.0-RC4/` paketi ve `%LOCALAPPDATA%\Reyvu\` kullanıcı profili korunmuştur; masaüstü kısayolu `release/Reyvu-v1.0-RC5/Reyvu.exe` hedefine güncellendi.
+
+## v1.0.0-rc.5 doğrulama ve paketleme kanıtları (28 Aralık 2026)
+
+- **A/V senkron & MEMC kararlılık kök çözümü:** Kalıcı disk `gpu-shader-cache` (`93` önbellek dosyası; ilk `motion` açılışındaki ~850–1.400 ms HLSL→DXBC derleme donmasını giderir), `video-sync=display-resample-vdrop` (hızlanma/ağır çekim yerine geç kare atma), `d3d11-sync-interval=1`, `swapchain-depth=3`, `DISPLAYCONFIG_RATIONAL` kesirli monitör Hz (`199,999 Hz` / `143,997 Hz`), büyütülmüş VOD önbelleği (`30 sn` / `128 MiB`), `CacheResumed` + duraklat/devam flush, `|A/V| ≥ 150 ms` 2 sn hızlı MEMC duraklatması ve `|A/V| ≥ 280 ms` 3 sn sessiz 45 ms `ResyncAudioVideo`.
+- **Derleme & xUnit:** Debug ve Release derleme **0 uyarı, 0 hata**; Debug ve Release `Reyvu.Tests` **111/111 geçti**.
+- **WPF `Smoke.cs` (RC5 son baytlar, birincil monitöre sabitli):** **`LibMpv` 164 OK / 0 FAIL / PASS** (`50/50` medyan `75 ms`, maks `102 ms`, `SHADER_CACHE_FILES=93`, `199,999 Hz` / `143,997 Hz`, `avsync -0,05 ms`); **`LibVlc` geri dönüşü 146 OK / 0 FAIL / PASS** (`50/50` medyan `1023 ms`, maks `1067 ms`).
+- **Paketleme & başlatma:** `release/Reyvu-v1.0-RC5/` (`DemoJpgs=0`, `ProductVersion=1.0.0-rc.5`, `RC5_LAUNCH_ALIVE=True RESPONDING=True`), ZIP (`158,9 MB`, SHA-256 `c378ef95...`), Inno Setup 7.1.1 `.exe` (`101,0 MB`, SHA-256 `b05aec11...`), `SHA256SUMS-v1.0.0-rc.5.txt`.
+- **Not:** 30 dakikalık `libmpv` soak testi (`REYVU_SOAK=1`) **`v1.0.0-rc.2`** üzerinde koşulmuştur (`PASS`, `1800 s`); RC5’te yeniden koşulmamıştır. Ayrıntılar: [Reyvu-1.0-RC5.md](Reyvu-1.0-RC5.md).
 
 ## v1.0.0-rc.4 doğrulama ve paketleme kanıtları (28 Aralık 2026)
 
@@ -85,8 +93,9 @@
 | [1.0-RC2](Reyvu-1.0-RC2.md) | `libmpv` (`gpu-next`+`d3d11`) + otomatik `LibVLC` geri dönüşü, canlı monitör Hz/HDR takibi, FSR 1 + `deblock` + SDR→HDR, `4 → 12` hızlı kurulum, 5 dil, `THIRD-PARTY-NOTICES.md`, 30 dk `libmpv` soak `PASS` |
 | [1.0-RC3](Reyvu-1.0-RC3.md) | Canlı FPS/Teknik İstatistik HUD (`I`) + etkin filtre rozetleri, pencere içi Mini-Player/PiP (`P`), sanallaştırılmış EPG Zaman Çizelgesi Rehberi (`G`), 31 yeni 5 dilli metin, `Smoke.cs` birincil monitör sabitlemesi |
 | [1.0-RC4](Reyvu-1.0-RC4.md) | Aramada dizi görünürlüğü + alaka/denge sıralaması, sol alt eşitleme kartı, standart `2:3`/`16:9` yüksek kaliteli kapaklar (`LetterboxBlur`), ayrı cam **Türler** paneli, gerçek IMDb puanları + *Yüksek IMDb* sıralaması |
+| [1.0-RC5](Reyvu-1.0-RC5.md) | Kalıcı `gpu-shader-cache`, `display-resample-vdrop`, kesirli `DISPLAYCONFIG_RATIONAL` monitör Hz, büyütülmüş VOD önbelleği, `CacheResumed`/duraklatma flush ve otomatik A/V senkron koruması |
 
-Güncel sürüm adayı `release/Reyvu-v1.0-RC4/Reyvu.exe`, kurulum dosyası `release/Reyvu-1.0.0-rc.4-Setup-win-x64.exe`, taşınabilir paket `release/Reyvu-1.0.0-rc.4-win-x64.zip`, özet dosyası `release/SHA256SUMS-v1.0.0-rc.4.txt`. Eski yerel `release/` paketleri kullanıcı isteğiyle temizlenmiştir. GitHub deposundaki son kararlı sürüm `v0.5.0`, son ön sürüm `v1.0.0-rc.4`'tür.
+Güncel sürüm adayı `release/Reyvu-v1.0-RC5/Reyvu.exe`, kurulum dosyası `release/Reyvu-1.0.0-rc.5-Setup-win-x64.exe`, taşınabilir paket `release/Reyvu-1.0.0-rc.5-win-x64.zip`, özet dosyası `release/SHA256SUMS-v1.0.0-rc.5.txt`. `release/Reyvu-v1.0-RC4/` ve `%LOCALAPPDATA%\Reyvu\` korunmuştur. GitHub deposundaki son kararlı sürüm `v0.5.0`, son ön sürüm `v1.0.0-rc.5`'tir.
 
 ## Son rapordaki kanıtlar
 
@@ -94,7 +103,7 @@ v1.0.0-rc.1 için (27 Aralık 2026) Debug ve Release xUnit testleri **55/55**, i
 
 ## Sonraki Önerilen İşler
 
-1. **RC4 gerçek IPTV kabul testi & kararlı `v1.0.0` kararı:** Gerçek kaynak, DPI ölçeği ve farklı donanım/monitör testleri sonrası kararlı `v1.0.0` yayınına geçiş (isteğe bağlı TMDb/OMDb IMDb anahtarı değerlendirmesiyle).
+1. **RC5 gerçek IPTV kabul testi & kararlı `v1.0.0` kararı:** Film/dizi uzun izlemede A/V senkron + DPI + farklı donanım testleri sonrası kararlı `v1.0.0` yayınına geçiş (isteğe bağlı TMDb/OMDb IMDb anahtarı değerlendirmesiyle).
 2. **v2.0 mobil teknoloji ve lisans kararı:** [ROADMAP-V2-MOBIL.md](ROADMAP-V2-MOBIL.md) üzerinden `.NET MAUI` vs Tam Native vs `Flutter` seçimi ve `Reyvu.Core.csproj` ayrıştırması.
 3. **İleride motor Ar-Ge’si:** Daha olgun resmi `libplacebo` sürümü (sahne kesimi ve ikincil monitör zamanlaması çözüldüğünde) veya RIFE/Vulkan deneyi.
 

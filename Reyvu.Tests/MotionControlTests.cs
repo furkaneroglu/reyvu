@@ -151,4 +151,55 @@ public class MotionControlTests
         Assert.Equal(MotionQualityTier.TemporarilyPaused, ctrl.EffectiveTier);
         Assert.True(ctrl.UserEnabled);
     }
+
+    [Fact]
+    public void SevereAvSyncDrift_ImmediatelyPausesMotionInTwoWindows()
+    {
+        var ctrl = new MotionPerformanceController();
+        ctrl.SetUserEnabled(true, T0);
+        var t = T0.AddSeconds(1);
+        ctrl.Evaluate(new PlaybackTelemetry(24, 60, 0, 0, 0, 0, true), t);
+        Assert.Equal(MotionQualityTier.High, ctrl.EffectiveTier);
+
+        var d1 = ctrl.Evaluate(new PlaybackTelemetry(24, 60, 0, 0, 0, 190.0, true), t.AddSeconds(1));
+        Assert.Equal(MotionQualityTier.High, d1.EffectiveTier);
+
+        var d2 = ctrl.Evaluate(new PlaybackTelemetry(24, 60, 0, 0, 0, 190.0, true), t.AddSeconds(2));
+        Assert.Equal(MotionQualityTier.TemporarilyPaused, d2.EffectiveTier);
+        Assert.False(d2.EffectiveEnabled);
+        Assert.Equal("degraded_avsync_pause", d2.Reason);
+        Assert.True(ctrl.UserEnabled);
+    }
+
+    [Fact]
+    public void HardResyncGuard_TriggersAfterThreeSevereWindows_RespectsCooldownAndSkipsLive()
+    {
+        var ctrl = new MotionPerformanceController();
+        var t = T0;
+
+        // Live streams never trigger VOD hard resync
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: true, isPlaying: true, t));
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: true, isPlaying: true, t.AddSeconds(1)));
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: true, isPlaying: true, t.AddSeconds(2)));
+
+        // VOD: two severe windows + clean resets streak
+        Assert.False(ctrl.ShouldTriggerHardResync(320, isLive: false, isPlaying: true, t.AddSeconds(3)));
+        Assert.False(ctrl.ShouldTriggerHardResync(-320, isLive: false, isPlaying: true, t.AddSeconds(4)));
+        Assert.False(ctrl.ShouldTriggerHardResync(20, isLive: false, isPlaying: true, t.AddSeconds(5)));
+
+        // Three consecutive severe windows trigger resync
+        Assert.False(ctrl.ShouldTriggerHardResync(300, isLive: false, isPlaying: true, t.AddSeconds(6)));
+        Assert.False(ctrl.ShouldTriggerHardResync(310, isLive: false, isPlaying: true, t.AddSeconds(7)));
+        Assert.True(ctrl.ShouldTriggerHardResync(340, isLive: false, isPlaying: true, t.AddSeconds(8)));
+
+        // Cooldown prevents repeating within 30s
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: false, isPlaying: true, t.AddSeconds(15)));
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: false, isPlaying: true, t.AddSeconds(20)));
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: false, isPlaying: true, t.AddSeconds(25)));
+
+        // After cooldown elapses, three consecutive windows can trigger again
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: false, isPlaying: true, t.AddSeconds(39)));
+        Assert.False(ctrl.ShouldTriggerHardResync(350, isLive: false, isPlaying: true, t.AddSeconds(40)));
+        Assert.True(ctrl.ShouldTriggerHardResync(350, isLive: false, isPlaying: true, t.AddSeconds(41)));
+    }
 }

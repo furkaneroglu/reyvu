@@ -13,7 +13,8 @@ public sealed record MonitorDisplayInfo(
     bool IsPrimary,
     bool HdrSupported = false,
     bool HdrEnabled = false,
-    DisplayHdrStatus HdrStatus = DisplayHdrStatus.Unsupported);
+    DisplayHdrStatus HdrStatus = DisplayHdrStatus.Unsupported,
+    double ExactRefreshHz = 0);
 
 public static class DisplayMonitorInfo
 {
@@ -52,32 +53,35 @@ public static class DisplayMonitorInfo
             if (dm.dmPelsHeight > 0) h = dm.dmPelsHeight;
         }
 
-        var (hdrSupported, hdrEnabled) = QueryAdvancedColor(mi.szDevice ?? "");
+        var (hdrSupported, hdrEnabled, exactHz) = QueryDisplayPathInfo(mi.szDevice ?? "");
         var hdrStatus = VideoEnhancementPlanner.ClassifyDisplayHdr(hdrSupported, hdrEnabled);
+        double resolvedExactHz = exactHz >= 23.0 && exactHz <= 500.0 ? exactHz : hz;
+        int resolvedHz = exactHz >= 23.0 && exactHz <= 500.0 ? (int)Math.Round(exactHz) : hz;
 
         return new MonitorDisplayInfo(
             mi.szDevice ?? "",
             w,
             h,
-            hz,
+            resolvedHz,
             (mi.dwFlags & MONITORINFOF_PRIMARY) != 0,
             hdrSupported,
             hdrEnabled,
-            hdrStatus);
+            hdrStatus,
+            resolvedExactHz);
     }
 
-    static (bool Supported, bool Enabled) QueryAdvancedColor(string gdiDeviceName)
+    static (bool Supported, bool Enabled, double ExactHz) QueryDisplayPathInfo(string gdiDeviceName)
     {
-        if (string.IsNullOrWhiteSpace(gdiDeviceName)) return (false, false);
+        if (string.IsNullOrWhiteSpace(gdiDeviceName)) return (false, false, 0);
         try
         {
             if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint np, out uint nm) != 0 || np == 0)
-                return (false, false);
+                return (false, false, 0);
 
             var paths = new DISPLAYCONFIG_PATH_INFO[np];
             var modes = new DISPLAYCONFIG_MODE_INFO[nm];
             if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref np, paths, ref nm, modes, IntPtr.Zero) != 0)
-                return (false, false);
+                return (false, false, 0);
 
             for (int i = 0; i < np; i++)
             {
@@ -90,20 +94,29 @@ public static class DisplayMonitorInfo
                 if (!string.Equals(src.viewGdiDeviceName, gdiDeviceName, StringComparison.OrdinalIgnoreCase))
                     continue;
 
+                double exactHz = 0;
+                var rr = paths[i].targetInfo.refreshRate;
+                if (rr.Numerator > 0 && rr.Denominator > 0)
+                {
+                    double computed = (double)rr.Numerator / rr.Denominator;
+                    if (double.IsFinite(computed) && computed is >= 23.0 and <= 500.0)
+                        exactHz = computed;
+                }
+
                 var adv = new DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO();
                 adv.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
                 adv.header.size = (uint)Marshal.SizeOf<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>();
                 adv.header.adapterId = paths[i].targetInfo.adapterId;
                 adv.header.id = paths[i].targetInfo.id;
-                if (DisplayConfigGetDeviceInfo(ref adv) != 0) return (false, false);
+                if (DisplayConfigGetDeviceInfo(ref adv) != 0) return (false, false, exactHz);
 
                 bool supported = (adv.value & 1u) != 0;
                 bool enabled = (adv.value & 2u) != 0;
-                return (supported, enabled);
+                return (supported, enabled, exactHz);
             }
         }
         catch { }
-        return (false, false);
+        return (false, false, 0);
     }
 
     [StructLayout(LayoutKind.Sequential)]

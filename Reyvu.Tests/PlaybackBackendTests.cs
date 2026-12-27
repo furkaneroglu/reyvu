@@ -23,6 +23,7 @@ public class PlaybackBackendTests
         public event Action? Playing;
         public event Action? TracksChanged;
         public event Action? EndReached;
+        public event Action? CacheResumed { add { } remove { } }
         public event Action<string>? EncounteredError;
 
         public FakeBackend(PlaybackEngineKind kind) => EngineKind = kind;
@@ -34,6 +35,7 @@ public class PlaybackBackendTests
         public void SetDisplayRefreshHz(double hz) { }
         public void ApplyMotionConfig(MotionPreset preset, bool active) { }
         public void FlushInterpolationCache() { }
+        public void ResyncAudioVideo() { }
         public VideoSourceColorInfo ReadSourceColorInfo() => new("bt.1886", "bt.709", 1.0, 1280, 720);
         public void ApplyVideoEnhancements(VideoEnhancementPlan plan) { }
         public PlaybackTelemetry ReadTelemetry() => new(30, 60, 0, 0, 0, 0, false);

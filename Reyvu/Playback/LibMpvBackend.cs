@@ -15,13 +15,15 @@ public sealed class LibMpvBackend : IPlaybackBackend
     int _volume = 85;
     bool _mute;
     bool _motionActive;
+    bool _wasPausedForCache;
+    volatile bool _resyncing;
     string _lastAppliedVf = "";
     string _lastAppliedShader = "";
     string? _aspectRatio;
     long _lastProgressCounter;
     int _sessionId;
 
-    public LibMpvBackend(IntPtr hwnd, string dllPath)
+    public LibMpvBackend(IntPtr hwnd, string dllPath, string? shaderCacheDir = null)
     {
         if (hwnd == IntPtr.Zero)
             throw new InvalidOperationException("MpvVideoHost window handle is zero.");
@@ -43,10 +45,21 @@ public sealed class LibMpvBackend : IPlaybackBackend
         SetOpt("sub-auto", "no");
         SetOpt("vo", "gpu-next");
         SetOpt("gpu-api", "d3d11");
+        SetOpt("gpu-shader-cache", "yes");
+        if (!string.IsNullOrWhiteSpace(shaderCacheDir))
+        {
+            Directory.CreateDirectory(shaderCacheDir);
+            SetOpt("gpu-shader-cache-dir", shaderCacheDir);
+        }
+        SetOpt("d3d11-sync-interval", "1");
+        SetOpt("swapchain-depth", "3");
         SetOpt("hwdec", "auto-safe");
         // Stage 3/4/5 default keeps enhancements disabled until explicitly enabled.
         SetOpt("hwdec-extra-frames", "8");
         SetOpt("interpolation-preserve", "no");
+        SetOpt("interpolation-threshold", "0.01");
+        SetOpt("video-sync-max-video-change", "1");
+        SetOpt("video-sync-max-audio-change", "0.125");
         SetOpt("tscale", "oversample");
         SetOpt("interpolation", "no");
         SetOpt("video-sync", "audio");
@@ -99,6 +112,7 @@ public sealed class LibMpvBackend : IPlaybackBackend
     public event Action? Playing;
     public event Action? TracksChanged;
     public event Action? EndReached;
+    public event Action? CacheResumed;
     public event Action<string>? EncounteredError;
 
     public long TimeMs
@@ -214,6 +228,8 @@ public sealed class LibMpvBackend : IPlaybackBackend
             if (_ctx == IntPtr.Zero) return false;
             Interlocked.Increment(ref _sessionId);
             _stopRequested = false;
+            _wasPausedForCache = false;
+            _resyncing = false;
             _lastProgressCounter = 0;
             _videoTrackCount = 0;
             _state = (int)PlaybackState.Opening;
@@ -226,6 +242,7 @@ public sealed class LibMpvBackend : IPlaybackBackend
             LibMpvNative.SetPropertyFlag(_ctx, "pause", false);
             if (options.IsLive)
             {
+                LibMpvNative.SetPropertyDouble(_ctx, "cache-pause-wait", 0.5);
                 LibMpvNative.SetPropertyDouble(_ctx, "cache-secs", 1.0);
                 LibMpvNative.SetPropertyDouble(_ctx, "demuxer-readahead-secs", 0.5);
                 LibMpvNative.SetPropertyString(_ctx, "demuxer-max-bytes", "4MiB");
@@ -234,11 +251,12 @@ public sealed class LibMpvBackend : IPlaybackBackend
             }
             else
             {
-                LibMpvNative.SetPropertyDouble(_ctx, "cache-secs", 15.0);
-                LibMpvNative.SetPropertyDouble(_ctx, "demuxer-readahead-secs", 5.0);
-                LibMpvNative.SetPropertyString(_ctx, "demuxer-max-bytes", "64MiB");
-                LibMpvNative.SetPropertyString(_ctx, "stream-buffer-size", "128KiB");
-                LibMpvNative.SetPropertyDouble(_ctx, "network-timeout", 10.0);
+                LibMpvNative.SetPropertyDouble(_ctx, "cache-pause-wait", 2.5);
+                LibMpvNative.SetPropertyDouble(_ctx, "cache-secs", 30.0);
+                LibMpvNative.SetPropertyDouble(_ctx, "demuxer-readahead-secs", 20.0);
+                LibMpvNative.SetPropertyString(_ctx, "demuxer-max-bytes", "128MiB");
+                LibMpvNative.SetPropertyString(_ctx, "stream-buffer-size", "512KiB");
+                LibMpvNative.SetPropertyDouble(_ctx, "network-timeout", 12.0);
             }
             if (_motionActive)
                 FlushInterpolationCacheLocked();
@@ -333,7 +351,7 @@ public sealed class LibMpvBackend : IPlaybackBackend
                 LibMpvNative.SetPropertyInt64(_ctx, "motion-trace-steps", preset.TraceSteps);
                 LibMpvNative.SetPropertyDouble(_ctx, "motion-inpaint-threshold", preset.InpaintThreshold);
                 LibMpvNative.SetPropertyDouble(_ctx, "motion-quality-radius", preset.QualityRadius);
-                LibMpvNative.SetPropertyString(_ctx, "video-sync", "display-resample");
+                LibMpvNative.SetPropertyString(_ctx, "video-sync", "display-resample-vdrop");
                 LibMpvNative.SetPropertyString(_ctx, "interpolation", "motion");
                 _motionActive = true;
             }
@@ -361,6 +379,30 @@ public sealed class LibMpvBackend : IPlaybackBackend
         LibMpvNative.SetPropertyString(_ctx, "interpolation", "no");
         LibMpvNative.SetPropertyString(_ctx, "video-sync", "audio");
         _motionActive = false;
+    }
+
+    public void ResyncAudioVideo()
+    {
+        int sid;
+        lock (_ctxLock)
+        {
+            if (_ctx == IntPtr.Zero || _stopRequested || _resyncing) return;
+            sid = _sessionId;
+            _resyncing = true;
+            FlushInterpolationCacheLocked();
+            LibMpvNative.SetPropertyFlag(_ctx, "pause", true);
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(45).ConfigureAwait(false);
+            lock (_ctxLock)
+            {
+                if (!_disposed && !_stopRequested && _ctx != IntPtr.Zero && _sessionId == sid)
+                    LibMpvNative.SetPropertyFlag(_ctx, "pause", false);
+                _resyncing = false;
+            }
+        });
     }
 
     public VideoSourceColorInfo ReadSourceColorInfo()
@@ -613,6 +655,7 @@ public sealed class LibMpvBackend : IPlaybackBackend
         bool? paused;
         long? tracks;
         double? timePos;
+        bool cacheJustResumed = false;
         lock (_ctxLock)
         {
             if (_ctx == IntPtr.Zero) return;
@@ -620,6 +663,23 @@ public sealed class LibMpvBackend : IPlaybackBackend
             paused = LibMpvNative.GetPropertyFlag(_ctx, "pause");
             tracks = LibMpvNative.GetPropertyInt64(_ctx, "track-list/count");
             timePos = LibMpvNative.GetPropertyDouble(_ctx, "time-pos");
+
+            if (pausedForCache == true)
+            {
+                _wasPausedForCache = true;
+            }
+            else if (_wasPausedForCache)
+            {
+                _wasPausedForCache = false;
+                if (_motionActive) FlushInterpolationCacheLocked();
+                cacheJustResumed = true;
+            }
+        }
+
+        if (_resyncing)
+        {
+            if (cacheJustResumed) CacheResumed?.Invoke();
+            return;
         }
 
         if (pausedForCache == true)
@@ -630,6 +690,9 @@ public sealed class LibMpvBackend : IPlaybackBackend
             _state = (int)PlaybackState.Playing;
         else if (tracks.HasValue && tracks.Value > 0 && State is PlaybackState.Opening or PlaybackState.Buffering)
             _state = (int)PlaybackState.Playing;
+
+        if (cacheJustResumed)
+            CacheResumed?.Invoke();
     }
 
     unsafe void EventLoop()

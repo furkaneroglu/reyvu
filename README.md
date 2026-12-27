@@ -11,19 +11,19 @@
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-BDF574?style=flat-square&labelColor=15171A" /></a>
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows%20x64-EDC58E?style=flat-square&labelColor=15171A" />
   <img alt="Runtime: .NET 10" src="https://img.shields.io/badge/.NET-10.0-A8ACB4?style=flat-square&labelColor=15171A" />
-  <img alt="Version: v1.0.0-rc.4" src="https://img.shields.io/badge/Version-v1.0.0--rc.4-BDF574?style=flat-square&labelColor=15171A" />
+  <img alt="Version: v1.0.0-rc.5" src="https://img.shields.io/badge/Version-v1.0.0--rc.5-BDF574?style=flat-square&labelColor=15171A" />
   <img alt="Engine: libmpv + LibVLC" src="https://img.shields.io/badge/Engine-libmpv%20%2B%20LibVLC-38BDF8?style=flat-square&labelColor=15171A" />
   <img alt="Languages: 5" src="https://img.shields.io/badge/Languages-TR%20%7C%20EN%20%7C%20DE%20%7C%20ES%20%7C%20FR-EDC58E?style=flat-square&labelColor=15171A" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.4"><strong>⬇ Download v1.0.0-rc.4 Installer (.exe) &amp; Portable ZIP</strong></a> ·
+  <a href="https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.5"><strong>⬇ Download v1.0.0-rc.5 Installer (.exe) &amp; Portable ZIP</strong></a> ·
   <a href="https://github.com/furkaneroglu/reyvu/releases">All Releases</a>
 </p>
 
 ---
 
-> **Türkçe özet:** **Reyvu**, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Düşük FPS ve sıkıştırılmış IPTV yayınlarını **daha akıcı ve daha net** izlemek için **gerçek zamanlı FPS artırıcı (MEMC ara kare üretimi)**, **AMD FSR 1.0 çözünürlük yükseltme**, **FFmpeg `deblock` sıkıştırma izi temizleme** ve **SDR → HDR dönüşümünü** 4 bağımsız anahtarla sunar. **v1.0.0-rc.4** ile **aramada dizi görünürlüğü + alaka sıralaması**, **son eşitleme zamanı & Şimdi eşitle kartı**, **standart `2:3`/`16:9` yüksek kaliteli kapak çerçeveleme**, **sıralamadan ayrı cam Türler paneli** ve **gerçek IMDb puan rozetleri (`Yüksek IMDb` sıralaması)** eklendi. [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.4) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v1.0.0-rc.4 Raporu](docs/Reyvu-1.0-RC4.md) · [Lisans Bildirimleri](THIRD-PARTY-NOTICES.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
+> **Türkçe özet:** **Reyvu**, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Düşük FPS ve sıkıştırılmış IPTV yayınlarını **daha akıcı ve daha net** izlemek için **gerçek zamanlı FPS artırıcı (MEMC ara kare üretimi)**, **AMD FSR 1.0 çözünürlük yükseltme**, **FFmpeg `deblock` sıkıştırma izi temizleme** ve **SDR → HDR dönüşümünü** 4 bağımsız anahtarla sunar. **v1.0.0-rc.5** ile **kalıcı `gpu-shader-cache`**, **`display-resample-vdrop`**, **kesirli monitör Hz takibi (`199,999 Hz` / `143,997 Hz`)**, **büyütülmüş VOD önbelleği (`30 sn` / `128 MiB`)** ve **otomatik A/V senkron koruması** eklendi. [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.5) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v1.0.0-rc.5 Raporu](docs/Reyvu-1.0-RC5.md) · [Lisans Bildirimleri](THIRD-PARTY-NOTICES.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
 
 ## Video Quality & FPS Enhancement Engine
 
@@ -85,8 +85,8 @@ Reyvu exposes **four strictly independent switches (16 combinations)** powered b
 ## Tested Hardware & Transparency
 
 - **Verified on:** Windows 11 Pro (`26300`), `NVIDIA GeForce RTX 3060 12 GB` (driver `32.0.16.2140`), `2560×1440 @ 200 Hz` (HDR enabled, 10 bpc) and `2560×1440 @ 144 Hz` (Windows HDR off, 8 bpc).
-- **Test results (`v1.0.0-rc.4`):** Debug/Release build `0 warnings, 0 errors`, **109/109** xUnit tests, WPF Smoke **`164/164 PASS`** (`LibMpv`, `50/50` median `67 ms`) and **`146/146 PASS`** (`LibVlc` fallback, `50/50` median `1039 ms`). *(The 30-minute `libmpv` soak test `PASS` — `1800 s`, zero stalls — was executed on `v1.0.0-rc.2`.)*
-- **Not yet physically tested:** AMD / Intel GPUs, 60/75/120 Hz monitors, SDR-only displays without HDR capability, physical OS `%125/%150` DPI scaling, and third-party live IPTV networks. Full details: [docs/Reyvu-1.0-RC4.md](docs/Reyvu-1.0-RC4.md).
+- **Test results (`v1.0.0-rc.5`):** Debug/Release build `0 warnings, 0 errors`, **111/111** xUnit tests, WPF Smoke **`164/164 PASS`** (`LibMpv`, `50/50` median `75 ms`, `SHADER_CACHE_FILES=93`, `199,999 Hz` / `143,997 Hz`, `avsync -0,05 ms`) and **`146/146 PASS`** (`LibVlc` fallback, `50/50` median `1023 ms`). *(The 30-minute `libmpv` soak test `PASS` — `1800 s`, zero stalls — was executed on `v1.0.0-rc.2`.)*
+- **Not yet physically tested:** AMD / Intel GPUs, 60/75/120 Hz monitors, SDR-only displays without HDR capability, physical OS `%125/%150` DPI scaling, and third-party live IPTV networks. Full details: [docs/Reyvu-1.0-RC5.md](docs/Reyvu-1.0-RC5.md).
 
 ## Build & Test
 
@@ -102,7 +102,7 @@ dotnet test Reyvu.Tests -c Release
 dotnet build Reyvu -c Release
 
 # Publish self-contained win-x64 package
-dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v1.0-RC4
+dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v1.0-RC5
 
 # Build Inno Setup installer (Inno Setup 6/7)
 iscc installer\Reyvu.iss
