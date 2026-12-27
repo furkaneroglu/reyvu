@@ -375,7 +375,22 @@ public static class Strings
             ["epg_grid.select_hint"] = "Ayrıntı görmek için bir programa tıklayın; izlemek için çift tıklayın.",
             ["shortcuts.pip"] = "Mini oynatıcı (PiP)",
             ["shortcuts.hud"] = "Canlı FPS / istatistik paneli",
-            ["shortcuts.epg_guide"] = "EPG zaman çizelgesi rehberi"
+            ["shortcuts.epg_guide"] = "EPG zaman çizelgesi rehberi",
+            ["rail.sync_now"] = "Şimdi eşitle",
+            ["rail.syncing"] = "Eşitleniyor...",
+            ["rail.sync_never"] = "Henüz eşitlenmedi",
+            ["rail.sync_just_now"] = "Son eşitleme: Az önce",
+            ["rail.sync_today"] = "Son eşitleme: {0}",
+            ["rail.sync_date"] = "Son eşitleme: {0}",
+            ["rail.sync_demo_tip"] = "Eşitlemek için önce kaynak ekleyin",
+            ["cinema.genres_title"] = "Türler",
+            ["cinema.genre_search_hint"] = "Tür ara...",
+            ["cinema.sort_label"] = "Sırala",
+            ["cinema.sort_rating"] = "Yüksek IMDb",
+            ["cinema.show_all_genres"] = "+{0} tür daha",
+            ["cinema.collapse_genres"] = "Daha az göster",
+            ["cinema.clear_genre"] = "Filtreyi temizle",
+            ["common.imdb_badge"] = "IMDb {0}"
         },
         ["en"] = new(StringComparer.Ordinal)
         {
@@ -723,7 +738,22 @@ public static class Strings
             ["epg_grid.select_hint"] = "Click a program for details; double-click to watch.",
             ["shortcuts.pip"] = "Mini-Player (PiP)",
             ["shortcuts.hud"] = "Live FPS / stats HUD",
-            ["shortcuts.epg_guide"] = "EPG timeline guide"
+            ["shortcuts.epg_guide"] = "EPG timeline guide",
+            ["rail.sync_now"] = "Sync now",
+            ["rail.syncing"] = "Syncing...",
+            ["rail.sync_never"] = "Not synced yet",
+            ["rail.sync_just_now"] = "Last sync: Just now",
+            ["rail.sync_today"] = "Last sync: {0}",
+            ["rail.sync_date"] = "Last sync: {0}",
+            ["rail.sync_demo_tip"] = "Add a source first to sync",
+            ["cinema.genres_title"] = "Genres",
+            ["cinema.genre_search_hint"] = "Filter genres...",
+            ["cinema.sort_label"] = "Sort",
+            ["cinema.sort_rating"] = "Top IMDb",
+            ["cinema.show_all_genres"] = "+{0} more",
+            ["cinema.collapse_genres"] = "Show less",
+            ["cinema.clear_genre"] = "Clear genre",
+            ["common.imdb_badge"] = "IMDb {0}"
         },
         ["de"] = new(StringComparer.Ordinal)
         {
@@ -1071,7 +1101,22 @@ public static class Strings
             ["epg_grid.select_hint"] = "Für Details klicken; zum Abspielen doppelklicken.",
             ["shortcuts.pip"] = "Mini-Player (PiP)",
             ["shortcuts.hud"] = "Live-FPS / Statistik-Overlay",
-            ["shortcuts.epg_guide"] = "EPG-Zeitleiste"
+            ["shortcuts.epg_guide"] = "EPG-Zeitleiste",
+            ["rail.sync_now"] = "Jetzt synchronisieren",
+            ["rail.syncing"] = "Synchronisiere...",
+            ["rail.sync_never"] = "Noch nicht synchronisiert",
+            ["rail.sync_just_now"] = "Zuletzt: Gerade eben",
+            ["rail.sync_today"] = "Zuletzt: {0}",
+            ["rail.sync_date"] = "Zuletzt: {0}",
+            ["rail.sync_demo_tip"] = "Zuerst eine Quelle hinzufügen",
+            ["cinema.genres_title"] = "Genres",
+            ["cinema.genre_search_hint"] = "Genre suchen...",
+            ["cinema.sort_label"] = "Sortieren",
+            ["cinema.sort_rating"] = "Beste IMDb",
+            ["cinema.show_all_genres"] = "+{0} mehr",
+            ["cinema.collapse_genres"] = "Weniger anzeigen",
+            ["cinema.clear_genre"] = "Filter löschen",
+            ["common.imdb_badge"] = "IMDb {0}"
         },
         ["es"] = new(StringComparer.Ordinal)
         {
@@ -1419,7 +1464,22 @@ public static class Strings
             ["epg_grid.select_hint"] = "Haz clic para ver detalles; doble clic para reproducir.",
             ["shortcuts.pip"] = "Minireproductor (PiP)",
             ["shortcuts.hud"] = "Panel FPS / estadísticas",
-            ["shortcuts.epg_guide"] = "Guía EPG temporal"
+            ["shortcuts.epg_guide"] = "Guía EPG temporal",
+            ["rail.sync_now"] = "Sincronizar ahora",
+            ["rail.syncing"] = "Sincronizando...",
+            ["rail.sync_never"] = "Sin sincronizar",
+            ["rail.sync_just_now"] = "Última sync: Ahora mismo",
+            ["rail.sync_today"] = "Última sync: {0}",
+            ["rail.sync_date"] = "Última sync: {0}",
+            ["rail.sync_demo_tip"] = "Añade una fuente para sincronizar",
+            ["cinema.genres_title"] = "Géneros",
+            ["cinema.genre_search_hint"] = "Buscar género...",
+            ["cinema.sort_label"] = "Ordenar",
+            ["cinema.sort_rating"] = "Mejor IMDb",
+            ["cinema.show_all_genres"] = "+{0} más",
+            ["cinema.collapse_genres"] = "Mostrar menos",
+            ["cinema.clear_genre"] = "Quitar género",
+            ["common.imdb_badge"] = "IMDb {0}"
         },
         ["fr"] = new(StringComparer.Ordinal)
         {
@@ -1767,7 +1827,22 @@ public static class Strings
             ["epg_grid.select_hint"] = "Cliquez pour les détails ; double-cliquez pour regarder.",
             ["shortcuts.pip"] = "Mini-lecteur (PiP)",
             ["shortcuts.hud"] = "Panneau FPS / statistiques",
-            ["shortcuts.epg_guide"] = "Guide EPG chronologique"
+            ["shortcuts.epg_guide"] = "Guide EPG chronologique",
+            ["rail.sync_now"] = "Synchroniser",
+            ["rail.syncing"] = "Synchronisation...",
+            ["rail.sync_never"] = "Pas encore synchronisé",
+            ["rail.sync_just_now"] = "Dernière synchro : À l’instant",
+            ["rail.sync_today"] = "Dernière synchro : {0}",
+            ["rail.sync_date"] = "Dernière synchro : {0}",
+            ["rail.sync_demo_tip"] = "Ajoutez une source pour synchroniser",
+            ["cinema.genres_title"] = "Genres",
+            ["cinema.genre_search_hint"] = "Filtrer les genres...",
+            ["cinema.sort_label"] = "Trier",
+            ["cinema.sort_rating"] = "Mieux notés (IMDb)",
+            ["cinema.show_all_genres"] = "+{0} de plus",
+            ["cinema.collapse_genres"] = "Afficher moins",
+            ["cinema.clear_genre"] = "Effacer le genre",
+            ["common.imdb_badge"] = "IMDb {0}"
         }
     };
 

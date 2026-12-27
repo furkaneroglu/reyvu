@@ -961,6 +961,12 @@ public partial class MainWindow
         heroContent.Children.Add(heading);
 
         var badgesRow = new WrapPanel { Margin = new(0, 0, 0, 2) };
+        if (m.HasRating)
+        {
+            var imdbBadge = GlassBadge.Create(Strings.Format("common.imdb_badge", m.RatingText), Paint("#F5C518"), IconKind.StarFilled, fontSize: 10.5);
+            imdbBadge.Margin = new(0, 0, 7, 4);
+            badgesRow.Children.Add(imdbBadge);
+        }
         if (m.Year > 0)
         {
             var y = GlassBadge.Create(m.Year.ToString(), Paint("#E6EAF4"), fontSize: 10.5);
@@ -1585,6 +1591,9 @@ public partial class MainWindow
             RebuildSearchIndex();
             episodes.Clear();
             demo = true;
+            lastSourceSyncUtc = null;
+            if (Environment.GetEnvironmentVariable("REYVU_TEST") == null)
+                db.SetSetting("source.last_sync_utc", "");
             UpdateSourceStatusText();
             Go(0);
         }, "DangerOutline");
@@ -1680,6 +1689,9 @@ public partial class MainWindow
             episodes.Clear();
             cinemaState[2] = (Catalog.AllGroupToken, "featured", 0, 0);
             cinemaState[3] = (Catalog.AllGroupToken, "featured", 0, 0);
+            lastSourceSyncUtc = DateTimeOffset.UtcNow;
+            if (Environment.GetEnvironmentVariable("REYVU_TEST") == null)
+                db.SetSetting("source.last_sync_utc", lastSourceSyncUtc.Value.ToString("O"));
             UpdateSourceStatusText();
 
             activeSourceOrigin = config.IsXtream && Uri.TryCreate(result.EpgUrls.FirstOrDefault(), UriKind.Absolute, out var xtreamOrigin)

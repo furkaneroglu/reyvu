@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Net.Http;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Reyvu.Core;
 
 namespace Reyvu.UI;
 
@@ -136,9 +138,16 @@ public static class ArtworkLoader
                     FailedUrls[key] = DateTime.UtcNow;
                     return null;
                 }
+                int targetDecodeW = 0;
+                using (var probe = File.OpenRead(uri.LocalPath))
+                {
+                    var decoder = BitmapDecoder.Create(probe, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                    if (decoder.Frames.Count > 0)
+                        targetDecodeW = ArtworkFraming.ComputeDecodeWidth(decoder.Frames[0].PixelWidth, decoder.Frames[0].PixelHeight, decodeWidth);
+                }
                 bmp = new BitmapImage();
                 bmp.BeginInit();
-                bmp.DecodePixelWidth = decodeWidth;
+                if (targetDecodeW > 0) bmp.DecodePixelWidth = targetDecodeW;
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.UriSource = uri;
                 bmp.EndInit();
@@ -178,10 +187,20 @@ public static class ArtworkLoader
                     FailedUrls[key] = DateTime.UtcNow;
                     return null;
                 }
+                int targetDecodeW = 0;
+                ms.Position = 0;
+                try
+                {
+                    var decoder = BitmapDecoder.Create(ms, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                    if (decoder.Frames.Count > 0)
+                        targetDecodeW = ArtworkFraming.ComputeDecodeWidth(decoder.Frames[0].PixelWidth, decoder.Frames[0].PixelHeight, decodeWidth);
+                }
+                catch { targetDecodeW = 0; }
+
                 ms.Position = 0;
                 bmp = new BitmapImage();
                 bmp.BeginInit();
-                bmp.DecodePixelWidth = decodeWidth;
+                if (targetDecodeW > 0) bmp.DecodePixelWidth = targetDecodeW;
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.StreamSource = ms;
                 bmp.EndInit();

@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -125,6 +127,9 @@ public partial class MainWindow : Window
         [2] = (Catalog.AllGroupToken, "featured", 0, 0),
         [3] = (Catalog.AllGroupToken, "featured", 1, 0)
     };
+    readonly Dictionary<int, bool> cinemaGenresExpanded = new();
+    readonly Dictionary<int, string> cinemaGenreFilterText = new();
+    DateTimeOffset? lastSourceSyncUtc;
     int tab, slide, version, lastLayoutCols = -1, searchResultLimit = SearchResultPageSize, favoritesPage;
     Kind? listKindFilter;
     Kind? searchKindFilter;
@@ -148,7 +153,7 @@ public partial class MainWindow : Window
         progressSnapshot = db.GetProgressMap();
     }
 
-    void RebuildSearchIndex() => searchIndex = new CatalogSearchIndex(items);
+    void RebuildSearchIndex() => searchIndex = new CatalogSearchIndex(items, m3uSeriesEpisodes);
 
     public MainWindow()
     {
@@ -169,6 +174,8 @@ public partial class MainWindow : Window
             heroAutoPlay = db.GetSetting("hero_autoplay") != "0";
             HeroStage3D.Effects3DEnabled = db.GetSetting("effects_3d") != "0";
             denseGrid = db.GetSetting("dense_grid") == "1";
+            if (DateTimeOffset.TryParse(db.GetSetting("source.last_sync_utc"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var syncedAt))
+                lastSourceSyncUtc = syncedAt;
         }
         else
         {
@@ -209,6 +216,7 @@ public partial class MainWindow : Window
         LanguageIconHost.Content = Icons.Create(IconKind.Globe, 15, Theme.DimSoft);
         ShortcutsIconHost.Content = Icons.Create(IconKind.Keyboard, 15, Paint("#B4B8C2"));
         AddSourceIconHost.Content = Icons.Create(IconKind.Plus, 15, Theme.LimeInk, strokeThickness: 2.3);
+        SyncNowIconHost.Content = Icons.Create(IconKind.Refresh, 12.5, Theme.Lime);
         GlobalSearchIconHost.Content = Icons.Create(IconKind.Search, 14, Theme.DimSoft);
         ClearSearchBtn.Content = Icons.Create(IconKind.Close, 11.5, Theme.Dim);
         ChannelSearchIconHost.Content = Icons.Create(IconKind.Search, 14, Theme.DimSoft);
@@ -272,7 +280,11 @@ public partial class MainWindow : Window
 
         debounce.Tick += (_, _) => { debounce.Stop(); Redraw(); };
         channelSearchDebounce.Tick += (_, _) => { channelSearchDebounce.Stop(); ApplyGroup(); };
-        epgUiTimer.Tick += (_, _) => { if (!demo && epgGuide.HasData) RefreshEpgUi(); };
+        epgUiTimer.Tick += (_, _) =>
+        {
+            UpdateSourceStatusText();
+            if (!demo && epgGuide.HasData) RefreshEpgUi();
+        };
         epgUiTimer.Start();
         heroAutoTimer.Tick += (_, _) => AdvanceHeroAutomatically();
         if (heroAutoPlay && !Motion.ReducedMotion) heroAutoTimer.Start();
@@ -432,8 +444,12 @@ public partial class MainWindow : Window
         ShortcutsBtn.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         ShortcutsBtn.Padding = compact ? new Thickness(0, 9, 0, 9) : new Thickness(11, 9, 11, 9);
         SourceStatus.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        SourceSyncTime.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        SyncNowLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         SourceDot.Margin = compact ? new Thickness(0) : new Thickness(0, 0, 9, 0);
         SourceStatusBtn.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        SyncNowBtn.Padding = compact ? new Thickness(0, 6, 0, 6) : new Thickness(8, 5, 8, 5);
+        SourceStatusCard.Padding = compact ? new Thickness(4, 6, 4, 6) : new Thickness(9, 7, 9, 7);
         AddSourceLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         AddSourceBtn.Padding = compact ? new Thickness(0, 10, 0, 10) : new Thickness(12, 10, 12, 10);
 
@@ -566,7 +582,8 @@ public partial class MainWindow : Window
     /// </summary>
     static Grid CreateArtHost(Media m, double height, int decodeWidth, bool wide, bool cinemaAccent, double radius, bool showCenterMark = true)
     {
-        var host = new Grid { Height = height, ClipToBounds = true };
+        var host = new Grid { ClipToBounds = true };
+        if (height > 0) host.Height = height;
         ApplyRoundedClip(host, radius);
         var fallback = Theme.BuildFallbackArt(m, wide, cinemaAccent, showCenterMark);
         host.Children.Add(fallback);
@@ -577,18 +594,99 @@ public partial class MainWindow : Window
 
         if (tryLoad)
         {
+            double targetAspect = wide ? 16.0 / 9.0 : 2.0 / 3.0;
+            var blurBg = new Image
+            {
+                Stretch = Stretch.UniformToFill,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Opacity = 0.72,
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false,
+                Effect = new BlurEffect { Radius = 24, RenderingBias = RenderingBias.Performance }
+            };
+            var blurScrim = new Border
+            {
+                Background = Paint("#8A0B0F18"),
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
             var img = new Image
             {
                 Stretch = Stretch.UniformToFill,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                HorizontalAlignment = HorizontalAlignment.Stretch
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                UseLayoutRounding = true,
+                SnapsToDevicePixels = true
             };
-            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.Fant);
+
+            var bottomVignette = new Border
+            {
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed,
+                Background = new LinearGradientBrush(
+                    new GradientStopCollection
+                    {
+                        new(Color.FromArgb(0, 10, 13, 20), 0.72),
+                        new(Color.FromArgb(102, 10, 13, 20), 1.0)
+                    },
+                    new Point(0, 0),
+                    new Point(0, 1))
+            };
+
+            host.Children.Add(blurBg);
+            host.Children.Add(blurScrim);
             host.Children.Add(img);
+            host.Children.Add(bottomVignette);
+
             ArtworkLoader.AttachImage(
                 img, url, decodeWidth,
-                onSuccess: _ => fallback.Visibility = Visibility.Collapsed,
-                onFallback: () => fallback.Visibility = Visibility.Visible);
+                onSuccess: loaded =>
+                {
+                    if (loaded is BitmapSource bs)
+                    {
+                        var mode = ArtworkFraming.Decide(bs.PixelWidth, bs.PixelHeight, targetAspect, wide);
+                        if (mode == ArtworkFitMode.RejectLowRes)
+                        {
+                            img.Source = null;
+                            blurBg.Source = null;
+                            blurBg.Visibility = Visibility.Collapsed;
+                            blurScrim.Visibility = Visibility.Collapsed;
+                            bottomVignette.Visibility = Visibility.Collapsed;
+                            fallback.Visibility = Visibility.Visible;
+                            return;
+                        }
+                        if (mode == ArtworkFitMode.LetterboxBlur)
+                        {
+                            blurBg.Source = bs;
+                            blurBg.Visibility = Visibility.Visible;
+                            blurScrim.Visibility = Visibility.Visible;
+                            img.Stretch = Stretch.Uniform;
+                            img.Margin = new Thickness(wide ? 10 : 6);
+                            img.VerticalAlignment = VerticalAlignment.Center;
+                        }
+                        else
+                        {
+                            blurBg.Source = null;
+                            blurBg.Visibility = Visibility.Collapsed;
+                            blurScrim.Visibility = Visibility.Collapsed;
+                            img.Stretch = Stretch.UniformToFill;
+                            img.Margin = new Thickness(0);
+                            img.VerticalAlignment = mode == ArtworkFitMode.CoverTop ? VerticalAlignment.Top : VerticalAlignment.Center;
+                        }
+                    }
+                    bottomVignette.Visibility = Visibility.Visible;
+                    fallback.Visibility = Visibility.Collapsed;
+                },
+                onFallback: () =>
+                {
+                    blurBg.Source = null;
+                    blurBg.Visibility = Visibility.Collapsed;
+                    blurScrim.Visibility = Visibility.Collapsed;
+                    bottomVignette.Visibility = Visibility.Collapsed;
+                    fallback.Visibility = Visibility.Visible;
+                });
         }
 
         return host;
@@ -742,7 +840,8 @@ public partial class MainWindow : Window
 
     void UpdateSourceStatusText(bool loading = false, bool error = false)
     {
-        if (loading || load != null)
+        bool isLoading = loading || load != null;
+        if (isLoading)
         {
             SourceStatus.Text = Strings.Get("rail.loading_cancel");
             SourceDot.Fill = Theme.Cyan;
@@ -762,8 +861,23 @@ public partial class MainWindow : Window
             SourceStatus.Text = Strings.Format("rail.items_count", items.Count);
             SourceDot.Fill = Lime;
         }
-        SourceStatusBtn.ToolTip = SourceStatus.Text;
+
+        SourceSyncTime.Text = SourceSyncFormatter.FormatLastSync(lastSourceSyncUtc, DateTimeOffset.Now);
+        SyncNowLabel.Text = Strings.Get(isLoading ? "rail.syncing" : "rail.sync_now");
+        bool canSync = !demo && activeSourceConfig != null && !isLoading;
+        SyncNowBtn.IsEnabled = canSync;
+        SyncNowBtn.Opacity = canSync ? 1.0 : 0.52;
+        SyncNowBtn.ToolTip = demo || activeSourceConfig == null
+            ? Strings.Get("rail.sync_demo_tip")
+            : $"{SourceStatus.Text} · {SourceSyncTime.Text}";
+        SourceStatusBtn.ToolTip = $"{SourceStatus.Text} · {SourceSyncTime.Text}";
         UpdateShimmerState();
+    }
+
+    async void SyncNowClick(object s, RoutedEventArgs e)
+    {
+        if (load != null || activeSourceConfig == null || demo) return;
+        await LoadSource(activeSourceConfig, remembered: activeSourceRemembered, updateRemembered: false);
     }
 
     void Go(int target, string? selectId = null)
@@ -896,7 +1010,7 @@ public partial class MainWindow : Window
         UpdateNavHighlights();
 
         subset = isSearch
-            ? items.Where(x => searchIndex.Matches(x, q)).ToList()
+            ? Catalog.SearchAndRank(items, q, searchIndex)
             : tab == 0 ? items
             : tab >= 4 ? Stored(tab == 4)
             : items.Where(x => (int)x.Kind == tab - 1).ToList();
@@ -1147,44 +1261,39 @@ public partial class MainWindow : Window
 
         var filtered = Catalog.FilterAndSort(subset, st.Genre, st.Sort);
         var allGenresLabel = Strings.Get("common.all_genres");
-        var genres = new[] { allGenresLabel }.Concat(subset.Select(x => x.Group).Where(g => !string.IsNullOrWhiteSpace(g)).Distinct().Order(Strings.CurrentCulture.CompareInfo.GetStringComparer(CompareOptions.IgnoreCase))).ToList();
-        string selectedGenre = Catalog.IsAllGroup(st.Genre) || !genres.Contains(st.Genre) ? allGenresLabel : st.Genre;
+        var genreCounts = subset
+            .Select(x => x.Group)
+            .Where(g => !string.IsNullOrWhiteSpace(g))
+            .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Name: g.Key, Count: g.Count()))
+            .OrderByDescending(g => g.Count)
+            .ThenBy(g => g.Name, Strings.CurrentCulture.CompareInfo.GetStringComparer(CompareOptions.IgnoreCase))
+            .ToList();
+        bool isAllSelected = Catalog.IsAllGroup(st.Genre) || !genreCounts.Any(g => string.Equals(g.Name, st.Genre, StringComparison.OrdinalIgnoreCase));
+        string selectedGenreKey = isAllSelected ? Catalog.AllGroupToken : genreCounts.First(g => string.Equals(g.Name, st.Genre, StringComparison.OrdinalIgnoreCase)).Name;
 
-        var toolbar = new DockPanel { Margin = new(0, 24, 0, 14) };
-
-        var filters = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(filters, Dock.Right);
-
-        var genreHost = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var filterIc = Icons.Create(IconKind.Filter, 14, Gold);
-        filterIc.Margin = new(0, 0, 7, 0);
-        genreHost.Children.Add(filterIc);
-        var genreBox = new ComboBox { Width = 160, Height = 34, ItemsSource = genres, SelectedItem = selectedGenre };
-        genreBox.SelectionChanged += (_, _) =>
-        {
-            if (genreBox.SelectedItem is string g)
-            {
-                var cur = cinemaState[tab];
-                cinemaState[tab] = (g == allGenresLabel ? Catalog.AllGroupToken : g, cur.Sort, cur.Slide, 0);
-                Redraw();
-            }
-        };
-        genreHost.Children.Add(genreBox);
-        filters.Children.Add(genreHost);
+        // Row 1: Section heading + count + active genre clear pill (left) | Sort ONLY (right)
+        var toolbar = new DockPanel { Margin = new(0, 24, 0, 12) };
 
         var sortOptions = new (string Key, string Label)[]
         {
             ("featured", Strings.Get("cinema.sort_featured")),
             ("newest", Strings.Get("cinema.sort_newest")),
+            ("rating", Strings.Get("cinema.sort_rating")),
             ("title", Strings.Get("cinema.sort_title"))
         };
-        var sortHost = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new(14, 0, 0, 0) };
+        var sortHost = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(sortHost, Dock.Right);
         var sortIc = Icons.Create(IconKind.Sort, 14, Gold);
-        sortIc.Margin = new(0, 0, 7, 0);
+        sortIc.Margin = new(0, 0, 6, 0);
         sortHost.Children.Add(sortIc);
+        var sortLbl = Text(Strings.Get("cinema.sort_label"), 12, Dim, bold: true);
+        sortLbl.VerticalAlignment = VerticalAlignment.Center;
+        sortLbl.Margin = new(0, 0, 8, 0);
+        sortHost.Children.Add(sortLbl);
         var sortBox = new ComboBox
         {
-            Width = 140,
+            Width = 152,
             Height = 34,
             ItemsSource = sortOptions.Select(s => s.Label).ToList(),
             SelectedIndex = Math.Max(0, Array.FindIndex(sortOptions, s => s.Key == st.Sort))
@@ -1197,10 +1306,9 @@ public partial class MainWindow : Window
             Redraw();
         };
         sortHost.Children.Add(sortBox);
-        filters.Children.Add(sortHost);
-        toolbar.Children.Add(filters);
+        toolbar.Children.Add(sortHost);
 
-        var headingRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var headingRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         var titleBlock = Text(tab == 2 ? Strings.Get("cinema.all_movies") : Strings.Get("cinema.all_series"), 26, Paint("#F7F0E9"), bold: false);
         titleBlock.FontFamily = new("Georgia");
         headingRow.Children.Add(titleBlock);
@@ -1216,9 +1324,209 @@ public partial class MainWindow : Window
             Child = Text(Strings.Format("common.items_count", filtered.Count), 11.5, Gold, bold: true)
         };
         headingRow.Children.Add(countPill);
-        toolbar.Children.Add(headingRow);
 
+        if (!isAllSelected)
+        {
+            var clearGenreBtn = Btn(
+                Icons.Label(IconKind.Close, selectedGenreKey, 10.5, 11.5, Theme.GoldInk, Theme.GoldInk, bold: true, gap: 5),
+                () =>
+                {
+                    var cur = cinemaState[tab];
+                    cinemaState[tab] = (Catalog.AllGroupToken, cur.Sort, cur.Slide, 0);
+                    Redraw();
+                });
+            clearGenreBtn.ToolTip = Strings.Get("cinema.clear_genre");
+            clearGenreBtn.Background = Gold;
+            clearGenreBtn.BorderBrush = Gold;
+            clearGenreBtn.Padding = new(10, 3, 9, 3);
+            clearGenreBtn.Margin = new(10, 2, 0, 0);
+            clearGenreBtn.VerticalAlignment = VerticalAlignment.Center;
+            headingRow.Children.Add(clearGenreBtn);
+        }
+        toolbar.Children.Add(headingRow);
         ContentStack.Children.Add(toolbar);
+
+        // Row 2: Dedicated full-width Genre Filter Card (visually separated from Sort)
+        if (genreCounts.Count > 0)
+        {
+            var genrePanel = new Border
+            {
+                Background = Paint("#6B151821"),
+                BorderBrush = Paint("#36EDC58E"),
+                BorderThickness = new(1),
+                CornerRadius = new(14),
+                Padding = new(16, 12, 16, 10),
+                Margin = new(0, 0, 0, 18)
+            };
+            var genreStack = new StackPanel();
+            var genreHeader = new DockPanel { Margin = new(0, 0, 0, 10) };
+            var chipsWrap = new WrapPanel();
+
+            bool expanded = cinemaGenresExpanded.GetValueOrDefault(tab, false);
+            string filterText = cinemaGenreFilterText.GetValueOrDefault(tab, "");
+
+            Button? toggleExpandBtn = null;
+            void PopulateGenreChips(string queryText, bool isExpanded)
+            {
+                chipsWrap.Children.Clear();
+                var normQ = Library.Normalize(queryText.Trim());
+
+                // "All genres" chip always first when filter empty or matches
+                if (normQ.Length == 0 || Library.Normalize(allGenresLabel).Contains(normQ, StringComparison.Ordinal))
+                {
+                    bool allActive = isAllSelected;
+                    var allChip = Btn($"{allGenresLabel} ({subset.Count})", () =>
+                    {
+                        var cur = cinemaState[tab];
+                        cinemaState[tab] = (Catalog.AllGroupToken, cur.Sort, cur.Slide, 0);
+                        Redraw();
+                    });
+                    allChip.FontSize = 12;
+                    allChip.FontWeight = allActive ? FontWeights.Bold : FontWeights.SemiBold;
+                    allChip.Padding = new(12, 5.5, 12, 5.5);
+                    allChip.Margin = new(0, 0, 7, 7);
+                    allChip.Background = allActive ? Gold : Paint("#1B1F2A");
+                    allChip.Foreground = allActive ? Theme.GoldInk : Paint("#D8DCE6");
+                    allChip.BorderBrush = allActive ? Gold : Paint("#2CFFFFFF");
+                    chipsWrap.Children.Add(allChip);
+                }
+
+                var matching = normQ.Length == 0
+                    ? genreCounts
+                    : genreCounts.Where(g => Library.Normalize(g.Name).Contains(normQ, StringComparison.Ordinal)).ToList();
+
+                const int CollapsedLimit = 12;
+                bool truncate = normQ.Length == 0 && !isExpanded && matching.Count > CollapsedLimit;
+                var visible = truncate ? matching.Take(CollapsedLimit).ToList() : matching;
+                if (truncate && !isAllSelected && !visible.Any(g => string.Equals(g.Name, selectedGenreKey, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var selEntry = matching.FirstOrDefault(g => string.Equals(g.Name, selectedGenreKey, StringComparison.OrdinalIgnoreCase));
+                    if (!string.IsNullOrEmpty(selEntry.Name)) visible.Add(selEntry);
+                }
+
+                foreach (var (name, count) in visible)
+                {
+                    string gName = name;
+                    bool active = !isAllSelected && string.Equals(selectedGenreKey, gName, StringComparison.OrdinalIgnoreCase);
+                    var chip = Btn($"{gName} ({count})", () =>
+                    {
+                        var cur = cinemaState[tab];
+                        cinemaState[tab] = (gName, cur.Sort, cur.Slide, 0);
+                        Redraw();
+                    });
+                    chip.FontSize = 12;
+                    chip.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
+                    chip.Padding = new(11, 5.5, 11, 5.5);
+                    chip.Margin = new(0, 0, 7, 7);
+                    chip.Background = active ? Gold : Paint("#1B1F2A");
+                    chip.Foreground = active ? Theme.GoldInk : Paint("#CFD4E0");
+                    chip.BorderBrush = active ? Gold : Paint("#2CFFFFFF");
+                    chipsWrap.Children.Add(chip);
+                }
+
+                if (truncate)
+                {
+                    int hidden = Math.Max(0, matching.Count - visible.Count);
+                    if (hidden > 0)
+                    {
+                        var moreBtn = Btn(Strings.Format("cinema.show_all_genres", hidden), () =>
+                        {
+                            cinemaGenresExpanded[tab] = true;
+                            PopulateGenreChips(cinemaGenreFilterText.GetValueOrDefault(tab, ""), true);
+                            if (toggleExpandBtn != null) toggleExpandBtn.Visibility = Visibility.Visible;
+                        });
+                        moreBtn.FontSize = 11.5;
+                        moreBtn.FontWeight = FontWeights.SemiBold;
+                        moreBtn.Padding = new(11, 5.5, 11, 5.5);
+                        moreBtn.Margin = new(0, 0, 7, 7);
+                        moreBtn.Background = Paint("#2B231A");
+                        moreBtn.Foreground = Gold;
+                        moreBtn.BorderBrush = Paint("#55EDC58E");
+                        chipsWrap.Children.Add(moreBtn);
+                    }
+                }
+            }
+
+            var headerRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(headerRight, Dock.Right);
+
+            if (genreCounts.Count > 10)
+            {
+                var gSearchBox = new Border
+                {
+                    Width = 176,
+                    Height = 28,
+                    Background = Paint("#800D1017"),
+                    BorderBrush = Paint("#33FFFFFF"),
+                    BorderThickness = new(1),
+                    CornerRadius = new(8),
+                    Margin = new(0, 0, 8, 0)
+                };
+                var gSearchGrid = new Grid { Margin = new(8, 0, 6, 0) };
+                var gHint = Text(Strings.Get("cinema.genre_search_hint"), 11.5, Theme.DimSoft);
+                gHint.VerticalAlignment = VerticalAlignment.Center;
+                gHint.IsHitTestVisible = false;
+                gHint.Visibility = string.IsNullOrEmpty(filterText) ? Visibility.Visible : Visibility.Collapsed;
+                var gInput = new TextBox
+                {
+                    Text = filterText,
+                    Background = Brushes.Transparent,
+                    BorderThickness = new(0),
+                    FontSize = 11.5,
+                    Padding = new(0),
+                    VerticalContentAlignment = VerticalAlignment.Center
+                };
+                gInput.TextChanged += (_, _) =>
+                {
+                    var val = gInput.Text;
+                    cinemaGenreFilterText[tab] = val;
+                    gHint.Visibility = string.IsNullOrEmpty(val) ? Visibility.Visible : Visibility.Collapsed;
+                    PopulateGenreChips(val, cinemaGenresExpanded.GetValueOrDefault(tab, false));
+                };
+                gSearchGrid.Children.Add(gHint);
+                gSearchGrid.Children.Add(gInput);
+                gSearchBox.Child = gSearchGrid;
+                headerRight.Children.Add(gSearchBox);
+            }
+
+            if (genreCounts.Count > 12)
+            {
+                toggleExpandBtn = Btn(Strings.Get("cinema.collapse_genres"), () =>
+                {
+                    cinemaGenresExpanded[tab] = false;
+                    PopulateGenreChips(cinemaGenreFilterText.GetValueOrDefault(tab, ""), false);
+                    toggleExpandBtn!.Visibility = Visibility.Collapsed;
+                }, "Outline");
+                toggleExpandBtn.FontSize = 11;
+                toggleExpandBtn.Padding = new(9, 3, 9, 3);
+                toggleExpandBtn.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                headerRight.Children.Add(toggleExpandBtn);
+            }
+            genreHeader.Children.Add(headerRight);
+
+            var genreTitleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var filterIc = Icons.Create(IconKind.Filter, 14, Gold);
+            filterIc.Margin = new(0, 0, 7, 0);
+            genreTitleRow.Children.Add(filterIc);
+            genreTitleRow.Children.Add(Text(Strings.Get("cinema.genres_title"), 13, Gold, bold: true));
+            var gCountBadge = new Border
+            {
+                Background = Paint("#28FFFFFF"),
+                CornerRadius = new(99),
+                Padding = new(7, 1, 7, 1),
+                Margin = new(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = Text(genreCounts.Count.ToString(), 10.5, Paint("#E0E4EE"), bold: true)
+            };
+            genreTitleRow.Children.Add(gCountBadge);
+            genreHeader.Children.Add(genreTitleRow);
+
+            PopulateGenreChips(filterText, expanded);
+            genreStack.Children.Add(genreHeader);
+            genreStack.Children.Add(chipsWrap);
+            genrePanel.Child = genreStack;
+            ContentStack.Children.Add(genrePanel);
+        }
 
         if (filtered.Count == 0)
         {
@@ -1653,18 +1961,17 @@ public partial class MainWindow : Window
     void RenderSearchKindChips()
     {
         SearchKindChips.Children.Clear();
-        (Kind? Kind, string LabelKey, IconKind Icon)[] defs =
+        (Kind? Kind, string LabelKey, Brush ActiveBg, Brush ActiveFg)[] defs =
         [
-            (null, "list.filter_all", IconKind.Layers),
-            (Kind.Live, "list.filter_live", IconKind.LiveTv),
-            (Kind.Movie, "list.filter_movies", IconKind.Film),
-            (Kind.Series, "list.filter_series", IconKind.Clapperboard)
+            (null, "list.filter_all", Theme.Cyan, Paint("#0B1620")),
+            (Kind.Live, "list.filter_live", Theme.Lime, Theme.LimeInk),
+            (Kind.Movie, "list.filter_movies", Gold, Theme.GoldInk),
+            (Kind.Series, "list.filter_series", Paint("#EC4899"), Brushes.White)
         ];
-        foreach (var (kind, key, _) in defs)
+        foreach (var (kind, key, activeBg, activeFg) in defs)
         {
             var k = kind;
             int cnt = k == null ? subset.Count : subset.Count(m => m.Kind == k.Value);
-            if (k != null && cnt == 0) continue;
             bool selected = searchKindFilter == k;
             var chip = Btn($"{Strings.Get(key)} ({cnt})", () =>
             {
@@ -1673,11 +1980,14 @@ public partial class MainWindow : Window
                 SetupBrowse(isSearch: true);
             });
             chip.FontSize = 11;
+            chip.FontWeight = selected ? FontWeights.Bold : FontWeights.SemiBold;
             chip.Padding = new(8, 4, 8, 4);
             chip.Margin = new(0, 0, 5, 5);
-            chip.Background = selected ? Theme.Cyan : Paint("#171A21");
-            chip.Foreground = selected ? Paint("#0B1620") : Paint("#B6BCC8");
-            chip.BorderBrush = selected ? Theme.Cyan : Paint("#333845");
+            chip.IsEnabled = k == null || cnt > 0;
+            chip.Opacity = chip.IsEnabled ? 1.0 : 0.45;
+            chip.Background = selected ? activeBg : Paint("#171A21");
+            chip.Foreground = selected ? activeFg : Paint("#B6BCC8");
+            chip.BorderBrush = selected ? activeBg : Paint("#333845");
             SearchKindChips.Children.Add(chip);
         }
     }
@@ -1787,6 +2097,8 @@ public partial class MainWindow : Window
 
         int renderCount = isSearch ? Math.Min(totalCount, searchResultLimit) : totalCount;
         bool capped = isSearch && totalCount > renderCount;
+        if (isSearch && searchKindFilter == null && totalCount > renderCount)
+            filtered = Catalog.SelectBalancedPage(filtered, renderCount);
         SearchCapNote.Visibility = capped ? Visibility.Visible : Visibility.Collapsed;
         SearchShowMoreBtn.Visibility = capped ? Visibility.Visible : Visibility.Collapsed;
         if (capped)
@@ -2326,7 +2638,29 @@ public partial class MainWindow : Window
         var h = Text(m.Title, 38, Brushes.White, bold: true);
         h.Margin = new(0, 6, 0, 6);
         box.Children.Add(h);
-        box.Children.Add(Text(!string.IsNullOrWhiteSpace(m.MetaLine) ? m.MetaLine : m.Caption, 14, Paint("#E2E4EA")));
+        var metaStrip = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        if (m.HasRating)
+        {
+            var imdbRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var star = Icons.Create(IconKind.StarFilled, 11, Paint("#F5C518"), filled: true);
+            star.Margin = new(0, 0, 4, 0);
+            imdbRow.Children.Add(star);
+            imdbRow.Children.Add(Text(Strings.Format("common.imdb_badge", m.RatingText), 11.5, Paint("#FFF4CC"), bold: true));
+            metaStrip.Children.Add(new Border
+            {
+                Background = Paint("#D9181510"),
+                BorderBrush = Paint("#77F5C518"),
+                BorderThickness = new(1),
+                CornerRadius = new(99),
+                Padding = new(9, 2.5, 10, 2.5),
+                Margin = new(0, 0, 10, 0),
+                Child = imdbRow
+            });
+        }
+        var metaTxt = Text(!string.IsNullOrWhiteSpace(m.MetaLine) ? m.MetaLine : m.Caption, 14, Paint("#E2E4EA"));
+        metaTxt.VerticalAlignment = VerticalAlignment.Center;
+        metaStrip.Children.Add(metaTxt);
+        box.Children.Add(metaStrip);
         if (!string.IsNullOrWhiteSpace(m.Description))
         {
             var desc = Text(m.Description, 14, Paint("#D8DBE2"));

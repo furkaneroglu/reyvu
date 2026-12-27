@@ -40,12 +40,17 @@ public static class PosterCard
     public static Grid Build(Options opt)
     {
         var m = opt.Media;
-        double artHeight = opt.Wide ? 142 : 232;
-        int decodeW = opt.Wide ? 480 : 340;
+        double initialArtHeight = opt.Wide ? 130 : 240;
+        int decodeW = opt.Wide ? 720 : 540;
         var accent = opt.GoldAccent ? Theme.Gold : Theme.Lime;
         var accentInk = opt.GoldAccent ? Theme.GoldInk : Theme.LimeInk;
 
-        var artHost = opt.CreateArtHost(m, artHeight, decodeW, opt.Wide, opt.GoldAccent, 12, true);
+        var artHost = opt.CreateArtHost(m, 0, decodeW, opt.Wide, opt.GoldAccent, 12, true);
+        var artRatio = new AspectRatioDecorator
+        {
+            AspectRatio = opt.Wide ? 16.0 / 9.0 : 2.0 / 3.0,
+            Child = artHost
+        };
         var artBorder = new Border
         {
             CornerRadius = new CornerRadius(12),
@@ -53,7 +58,7 @@ public static class PosterCard
             BorderThickness = new Thickness(1),
             ClipToBounds = true,
             Background = Theme.Paint("#121620"),
-            Child = artHost
+            Child = artRatio
         };
 
         // Specular glare overlay driven directly by PosterTiltEffect
@@ -91,15 +96,44 @@ public static class PosterCard
             artHost.Children.Add(barBg);
         }
 
-        // Top-left selective badge (Completed / Season count)
+        // Top-left non-overlapping badge strip (IMDb rating + Completed / Season count)
+        var topLeftBadges = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8),
+            IsHitTestVisible = false
+        };
+        if (m.HasRating)
+        {
+            var imdbContent = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var star = Icons.Create(IconKind.StarFilled, 10, Theme.Paint("#F5C518"), filled: true);
+            star.Margin = new Thickness(0, 0, 3.5, 0);
+            imdbContent.Children.Add(star);
+            imdbContent.Children.Add(new TextBlock
+            {
+                Text = m.RatingText,
+                FontSize = 10,
+                FontWeight = FontWeights.Bold,
+                Foreground = Theme.Paint("#FFF4CC")
+            });
+            var imdbBadge = new Border
+            {
+                Background = Theme.Paint("#D910141E"),
+                BorderBrush = Theme.Paint("#66F5C518"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(5.5, 2, 6, 2),
+                Child = imdbContent
+            };
+            topLeftBadges.Children.Add(imdbBadge);
+        }
         if (opt.IsCompleted)
         {
             var badge = GlassBadge.Create(Strings.Get("common.watched_badge"), Theme.Emerald, IconKind.Check, 9.5);
-            badge.HorizontalAlignment = HorizontalAlignment.Left;
-            badge.VerticalAlignment = VerticalAlignment.Top;
-            badge.Margin = new Thickness(8);
-            badge.IsHitTestVisible = false;
-            artHost.Children.Add(badge);
+            if (topLeftBadges.Children.Count > 0) badge.Margin = new Thickness(5, 0, 0, 0);
+            topLeftBadges.Children.Add(badge);
         }
         else if (m.Kind == Kind.Series && m.Season > 0 && !opt.ResumeCard)
         {
@@ -110,10 +144,7 @@ public static class PosterCard
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(6.5, 2, 6.5, 2),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(8),
-                IsHitTestVisible = false,
+                Margin = topLeftBadges.Children.Count > 0 ? new Thickness(5, 0, 0, 0) : new Thickness(0),
                 Child = new TextBlock
                 {
                     Text = m.LocalizedDurationText,
@@ -122,8 +153,10 @@ public static class PosterCard
                     Foreground = Theme.Gold
                 }
             };
-            artHost.Children.Add(badge);
+            topLeftBadges.Children.Add(badge);
         }
+        if (topLeftBadges.Children.Count > 0)
+            artHost.Children.Add(topLeftBadges);
 
         // Text stack below poster
         var stack = new StackPanel { Margin = new Thickness(4, 4, 4, 6) };
@@ -192,7 +225,7 @@ public static class PosterCard
             BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, artHeight / 2 - 18, 0, 0),
+            Margin = new Thickness(0, initialArtHeight / 2 - 18, 0, 0),
             Opacity = 0,
             ToolTip = Strings.Get("card.quick_play"),
             Content = Icons.Create(IconKind.PlayFilled, 17, accentInk, filled: true)
@@ -257,10 +290,17 @@ public static class PosterCard
             BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, artHeight - 32, 12, 0),
+            Margin = new Thickness(0, initialArtHeight - 32, 12, 0),
             Opacity = 0,
             ToolTip = Strings.Get("card.details"),
             Content = Icons.Create(IconKind.Info, 13.5, Brushes.White)
+        };
+        artBorder.SizeChanged += (_, e) =>
+        {
+            double h = e.NewSize.Height;
+            if (h <= 0) return;
+            playBtn.Margin = new Thickness(0, Math.Max(8, h / 2 - 18), 0, 0);
+            infoBtn.Margin = new Thickness(0, Math.Max(8, h - 32), 12, 0);
         };
         AutomationProperties.SetName(infoBtn, $"{m.Title} - {Strings.Get("card.details")}");
         infoBtn.Click += (_, e) => { e.Handled = true; opt.OnDetails(m); };

@@ -1732,6 +1732,96 @@ public partial class MainWindow
                 WindowState = v10SavedState;
             }
 
+            // === 21. v1.1 UX Feedback Pack: Series search, sync card, standard 2:3 covers, separate genre panel, IMDb badges ===
+            {
+                void SaveV11Png(string fileName)
+                {
+                    var bmp = new RenderTargetBitmap(Math.Max(1, (int)ActualWidth), Math.Max(1, (int)ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    bmp.Render(this);
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(bmp));
+                    using var fs = File.Create(System.IO.Path.Combine(dir, fileName));
+                    enc.Save(fs);
+                }
+
+                StopVideo();
+                Width = 1360;
+                Height = 900;
+                WindowState = WindowState.Normal;
+                ApplyLanguage("tr", persist: false);
+
+                // 21.1 Search includes Series chip & Series results even on broad query
+                items = Demo.Items();
+                RebuildSearchIndex();
+                demo = true;
+                activeSourceConfig = null;
+                lastSourceSyncUtc = null;
+                UpdateSourceStatusText();
+                Go(0);
+                await Task.Delay(180);
+                Search.Text = "a";
+                await Task.Delay(320);
+                Redraw(animatePage: false);
+                await Task.Delay(180);
+                UpdateLayout();
+                Check(SearchKindChips.Visibility == Visibility.Visible && SearchKindChips.Children.Count == 4,
+                    $"v11 search shows all 4 kind chips (count={SearchKindChips.Children.Count})");
+                Check(currentRows.Any(r => r.Media.Kind == Kind.Series),
+                    $"v11 search results include Series (seriesRows={currentRows.Count(r => r.Media.Kind == Kind.Series)})");
+                SaveV11Png("v11_search_series.png");
+
+                // 21.2 Movies page: separate genre panel, IMDb badges, 2:3 poster aspect
+                Go(2);
+                await Task.Delay(300);
+                UpdateLayout();
+                // Scroll slightly down to showcase toolbar, separate genre panel, and IMDb poster cards
+                Scroll.ScrollToVerticalOffset(340);
+                await Task.Delay(150);
+                UpdateLayout();
+                SaveV11Png("v11_cinema_genres.png");
+
+                var moviesWithRating = items.Count(m => m.Kind == Kind.Movie && m.HasRating);
+                Check(moviesWithRating > 0 && items.Count(m => m.Kind == Kind.Series && m.HasRating) > 0,
+                    $"v11 demo catalog exposes IMDb ratings (movies={moviesWithRating})");
+                Check(SourceSyncTime.Visibility == Visibility.Visible && SyncNowBtn.Visibility == Visibility.Visible,
+                    "v11 rail sync time and button visible");
+
+                // 21.3 Sync card active after loading local M3U source
+                var v11M3u = System.IO.Path.Combine(dir, "v11_sync.m3u");
+                File.WriteAllText(v11M3u,
+                    "#EXTM3U\n" +
+                    "#EXTINF:-1 group-title=\"TR DİZİ\" imdb-rating=\"8.5\",Örnek Dizi 1. Sezon 1. Bölüm - Pilot\n" +
+                    "http://example.test/vod/ornek_s1b1.mp4\n" +
+                    "#EXTINF:-1 group-title=\"Bilim kurgu\" imdb-rating=\"8.7\",Örnek Film\n" +
+                    "http://example.test/movie/ornek.mp4\n");
+                await LoadSource(new(v11M3u, "", ""), remembered: false);
+                await Task.Delay(250);
+                UpdateLayout();
+                Check(SyncNowBtn.IsEnabled && lastSourceSyncUtc != null && !string.IsNullOrWhiteSpace(SourceSyncTime.Text),
+                    $"v11 sync card enabled after source load (enabled={SyncNowBtn.IsEnabled}, text='{SourceSyncTime.Text}')");
+                SaveV11Png("v11_rail_sync.png");
+
+                // 21.4 Verify 5-language localization for new v11 keys
+                bool v11LangOk = true;
+                foreach (var lc in new[] { "en", "de", "es", "fr", "tr" })
+                {
+                    ApplyLanguage(lc, persist: false);
+                    if (string.IsNullOrWhiteSpace(Strings.Get("rail.sync_now")) ||
+                        string.IsNullOrWhiteSpace(Strings.Get("cinema.genres_title")) ||
+                        string.IsNullOrWhiteSpace(Strings.Get("cinema.sort_rating")) ||
+                        string.IsNullOrWhiteSpace(Strings.Get("common.imdb_badge")))
+                        v11LangOk = false;
+                }
+                Check(v11LangOk, "v11 new UX keys localized across all 5 languages (en/de/es/fr/tr)");
+                demo = true;
+                activeSourceConfig = null;
+                lastSourceSyncUtc = null;
+                items = Demo.Items();
+                m3uSeriesEpisodes = [];
+                RebuildSearchIndex();
+                UpdateSourceStatusText();
+            }
+
             if (IsMutedForTest) MuteClick(this, new());
             StopVideo();
 

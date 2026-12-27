@@ -238,6 +238,30 @@ public sealed class HeroShowcase : Border
         infoHost.Children.Add(title);
 
         var metaRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 0) };
+        if (m.HasRating)
+        {
+            var imdbStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var star = Icons.Create(IconKind.StarFilled, 11, Theme.Paint("#F5C518"), filled: true);
+            star.Margin = new Thickness(0, 0, 4, 0);
+            imdbStack.Children.Add(star);
+            imdbStack.Children.Add(new TextBlock
+            {
+                Text = Strings.Format("common.imdb_badge", m.RatingText),
+                FontSize = 11.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = Theme.Paint("#FFF4CC")
+            });
+            metaRow.Children.Add(new Border
+            {
+                Background = Theme.Paint("#D9181510"),
+                BorderBrush = Theme.Paint("#77F5C518"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(99),
+                Padding = new Thickness(9, 3, 10, 3),
+                Margin = new Thickness(0, 0, 7, 0),
+                Child = imdbStack
+            });
+        }
         if (m.Year > 0)
             metaRow.Children.Add(MakeMetaChip(m.Year.ToString(), Theme.Paint("#E6EAF4")));
         if (!string.IsNullOrWhiteSpace(m.Group))

@@ -42,7 +42,7 @@
           <Image Source="Assets/reyvu-icon.png" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
           <TextBlock Text="reyvu" FontSize="20" FontWeight="Bold" Margin="8,-2,0,0" VerticalAlignment="Center"/>
           <Border Background="#24BDF574" BorderBrush="#4ABDF574" BorderThickness="1" CornerRadius="99" Padding="7,1.5" Margin="8,1,0,0" VerticalAlignment="Center">
-            <TextBlock Text="v1.0 RC3" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
+            <TextBlock Text="v1.0 RC4" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Lime}"/>
           </Border>
         </StackPanel>
 
@@ -114,13 +114,24 @@
               </StackPanel>
             </Button>
             <Border Height="1" Background="#1CFFFFFF" Margin="6,0,6,11"/>
-            <Button Name="SourceStatusBtn" Click="SourceStatusClick" Background="Transparent" BorderThickness="0"
-                    HorizontalContentAlignment="Left" Padding="9,4" Margin="0,0,0,8" Cursor="Hand">
-              <StackPanel Orientation="Horizontal">
-                <Ellipse Name="SourceDot" Width="8" Height="8" Fill="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                <TextBlock Name="SourceStatus" Text="Örnek katalog" FontSize="12" Foreground="#BAC0CE" TextTrimming="CharacterEllipsis" MaxWidth="150"/>
+            <Border Name="SourceStatusCard" Background="#5A141926" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="10" Padding="9,7" Margin="0,0,0,8">
+              <StackPanel>
+                <Button Name="SourceStatusBtn" Click="SourceStatusClick" Background="Transparent" BorderThickness="0"
+                        HorizontalContentAlignment="Left" Padding="0,1" Cursor="Hand">
+                  <StackPanel Orientation="Horizontal">
+                    <Ellipse Name="SourceDot" Width="8" Height="8" Fill="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                    <TextBlock Name="SourceStatus" Text="Örnek katalog" FontSize="12" FontWeight="SemiBold" Foreground="#D4DAE6" TextTrimming="CharacterEllipsis" MaxWidth="148"/>
+                  </StackPanel>
+                </Button>
+                <TextBlock Name="SourceSyncTime" Text="Henüz eşitlenmedi" FontSize="10.5" Foreground="#8E96A8" Margin="17,2,0,7" TextTrimming="CharacterEllipsis"/>
+                <Button Name="SyncNowBtn" Click="SyncNowClick" Style="{StaticResource Outline}" Padding="8,5" HorizontalContentAlignment="Center">
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <ContentPresenter Name="SyncNowIconHost" VerticalAlignment="Center"/>
+                    <TextBlock Name="SyncNowLabel" Text="Şimdi eşitle" FontSize="11.5" FontWeight="SemiBold" Foreground="#E4E9F2" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                  </StackPanel>
+                </Button>
               </StackPanel>
-            </Button>
+            </Border>
             <Button Name="AddSourceBtn" Click="SourceClick" Style="{StaticResource Primary}" Padding="12,10">
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <ContentPresenter Name="AddSourceIconHost" VerticalAlignment="Center"/>
