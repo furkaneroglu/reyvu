@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>Native Windows IPTV player built with C#, .NET 10, WPF, libmpv (LibVLC fallback), and SQLite.</strong><br/>
-  Windows 11 Liquid Glass UI, fast channel zapping, FSR 1 upscaling, deblocking, SDR→HDR, Quick Setup, and automatic live stream recovery.
+  <strong>Native Windows x64 IPTV player engineered for smoother FPS and sharper picture quality.</strong><br/>
+  Real-time motion interpolation (MEMC), AMD FSR 1.0 upscaling, compression cleanup (deblocking), SDR → HDR conversion, <code>libmpv</code> (<code>gpu-next</code> + <code>d3d11</code>) with automatic <code>LibVLC 3.0.24</code> fallback, and Windows 11 Liquid Glass UI.
 </p>
 
 <p align="center">
@@ -12,33 +12,54 @@
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows%20x64-EDC58E?style=flat-square&labelColor=15171A" />
   <img alt="Runtime: .NET 10" src="https://img.shields.io/badge/.NET-10.0-A8ACB4?style=flat-square&labelColor=15171A" />
   <img alt="Version: v1.0.0-rc.2" src="https://img.shields.io/badge/Version-v1.0.0--rc.2-BDF574?style=flat-square&labelColor=15171A" />
+  <img alt="Engine: libmpv + LibVLC" src="https://img.shields.io/badge/Engine-libmpv%20%2B%20LibVLC-38BDF8?style=flat-square&labelColor=15171A" />
   <img alt="Languages: 5" src="https://img.shields.io/badge/Languages-TR%20%7C%20EN%20%7C%20DE%20%7C%20ES%20%7C%20FR-EDC58E?style=flat-square&labelColor=15171A" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/furkaneroglu/reyvu/releases"><strong>⬇ Download Windows Installer (.exe) &amp; Portable ZIP</strong></a>
+  <a href="https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.2"><strong>⬇ Download v1.0.0-rc.2 Installer (.exe) &amp; Portable ZIP</strong></a> ·
+  <a href="https://github.com/furkaneroglu/reyvu/releases">All Releases</a>
 </p>
 
 ---
 
-> **Türkçe özet:** Reyvu, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Güncel ön sürüm **v1.0.0-rc.2** (**Windows 11 Liquid Glass**, **`libmpv` + otomatik `LibVLC 3.0.24` geri dönüşü**, FSR 1 büyütme, `deblock`, SDR→HDR, deneysel MEMC, 4→12 Hızlı kurulum ve **TR / EN / DE / ES / FR** 5 dil). [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v1.0.0-rc.2 Raporu](docs/Reyvu-1.0-RC2.md) · [Lisans Bildirimleri](THIRD-PARTY-NOTICES.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
+> **Türkçe özet:** **Reyvu**, Windows x64 için tamamen native (Electron/WebView olmadan) geliştirilen ücretsiz ve açık kaynak IPTV oynatıcısıdır. Düşük FPS ve sıkıştırılmış IPTV yayınlarını **daha akıcı ve daha net** izlemek için **gerçek zamanlı FPS artırıcı (MEMC ara kare üretimi)**, **AMD FSR 1.0 çözünürlük yükseltme**, **FFmpeg `deblock` sıkıştırma izi temizleme** ve **SDR → HDR dönüşümünü** 4 bağımsız anahtarla sunar. İlk açılıştaki **4 → 12 Hızlı Kurulum** tercihlerinizi **Canlı TV**, **Film** ve **Dizi** için ayrı ayrı saklar; **`libmpv` (`gpu-next` + `d3d11`)** çalışmazsa otomatik olarak **`LibVLC 3.0.24`** motoruna geçer. [Kurulum ve ZIP indir](https://github.com/furkaneroglu/reyvu/releases/tag/v1.0.0-rc.2) · [Kullanım](Reyvu/KULLANIM.md) · [Geliştirme](docs/GELISTIRME.md) · [v1.0.0-rc.2 Raporu](docs/Reyvu-1.0-RC2.md) · [Lisans Bildirimleri](THIRD-PARTY-NOTICES.md) · [v2 Mobil Yol Haritası](docs/ROADMAP-V2-MOBIL.md).
 
-## Features
+## Video Quality & FPS Enhancement Engine
 
-- **100% Native Windows UI:** Built with WPF/XAML (`net10.0-windows`, `win-x64`) — no Electron, WebView, or browser wrapper.
-- **5 Languages (Live Switcher):** Turkish, English, German, Spanish, and French — auto-detects Windows UI language on first launch and saves your choice in SQLite.
-- **Sources:** Local & remote **M3U / M3U8** playlists and **Xtream Codes** (`live`, `vod`, `series`, episodes) with streaming JSON parsing and gzip/deflate support.
-- **XMLTV EPG:** Local (`.xml`, `.xmltv`, `.gz`, `.xml.gz`) and HTTP(S) feeds with auto-discovery (`x-tvg-url`, `url-tvg`, Xtream `xmltv.php`), background XXE-safe streaming XML parsing, channel-key filtering for 50+ MB guides, Now/Next info, and 24h schedule panel.
-- **Scale & Responsiveness:** Virtualized channel list with lazy cached async logo loading, pre-indexed Turkish-aware search (`İ`/`I`/`ı`, diacritic-insensitive), and fast `MediaPlayer` reuse across channel switches.
-- **Playback, Video Enhancements & Recovery:**
-  - Powered by **`libmpv` (`gpu-next` + `d3d11`, `libplacebo v7.420.0`)** with automatic **`LibVLC 3.0.24`** fallback (`LibVLCSharp 3.10.2`).
-  - Independent per-feature video enhancements: **AMD FSR 1.0** upscaling (`Shaders/fsr1.glsl`), **FFmpeg `deblock`** cleanup, **SDR → HDR** inverse tone mapping (with native HDR10/HLG passthrough and separate display/Windows HDR status checks), and experimental **auto-FPS motion interpolation (MEMC)** with live monitor Hz tracking and load-based degradation.
-  - First-run **Quick Setup** copies 4 single choices into **12 independent SQLite settings** across Live TV, Movies, and Series; subsequent changes inside the player settings popup affect only the active content type.
-  - True borderless fullscreen with 3-second inactivity auto-hide (guarded while dragging sliders or browsing track menus) and aspect ratio preservation.
-  - Real audio & subtitle track selection (`Off` / `-1` included, Turkish ISO 639 labels).
-  - Live stream automatic reconnect with bounded exponential backoff, **half-open TCP freeze detection**, manual retry button, and clean cancellation on channel switch / pause / VOD end.
-- **Local Privacy & Persistence:** Favorites and watch history stored locally in SQLite (`%LOCALAPPDATA%\Reyvu\reyvu.db`). Optional saved source encrypted with **Windows DPAPI (`CurrentUser`)** (`source.dat`). URL credentials and tokens are redacted from status/error messages.
-- **No Bundled Channels:** Reyvu does **not** include, sell, or provide any IPTV subscriptions or copyrighted streams. You bring your own personal M3U/Xtream sources.
+Reyvu exposes **four strictly independent switches (16 combinations)** powered by `libmpv` (`gpu-next` + `d3d11`, `libplacebo v7.420.0`). Enabling one enhancement never silently turns on another.
+
+| Enhancement | What it does | Smart safeguards |
+|---|---|---|
+| **⚡ Auto Frame Rate / FPS Boost (MEMC · Experimental)** | Generates real motion-compensated intermediate frames (`libplacebo` gather interpolation) on 15–30 FPS broadcasts to match your monitor's live refresh rate (tested up to `200 Hz` and `144 Hz`). | Tracks monitor changes live (`display-fps-override`), flushes stale frames on channel switch & seek, and steps quality down (`High → Balanced → Fast → Temporary Pause`) under sustained GPU load while preserving your saved setting. *Off by default; brief blending can occur on hard scene cuts due to upstream `libplacebo v7.420.0`.* |
+| **🔍 Resolution Upscaling (AMD FSR 1.0)** | Sharpens edges and boosts perceived clarity on SD/720p streams via MIT-licensed `Shaders/fsr1.glsl` (EASU + light RCAS). | Guarded by `//!WHEN OUTPUT.w LUMA.w > OUTPUT.h LUMA.h > *` so it activates only when genuine upscaling is needed. |
+| **🧼 Compression Cleanup (FFmpeg Deblock)** | Reduces blocky artifacts and low-bitrate IPTV compression noise in real time (`lavfi deblock`) without changing resolution. | Independent of upscaling and banding reduction (`deband=no`). |
+| **🌈 SDR → HDR Conversion** | Maps SDR streams to HDR using `libplacebo` inverse tone mapping (`bt.2446a` + `pq` + `target-colorspace-hint`) on compatible Windows HDR displays. | Separates *"Display does not support HDR"* from *"HDR is turned off in Windows"*. Passes native **HDR10 / HLG** content through untouched — never double-converts. |
+
+### Quick Setup (`4 → 12`) & Per-Content-Type Profiles
+- On first launch, a single-screen **Quick Video Setup** modal introduces all 4 enhancements with one toggle each and copies your choices into **12 independent SQLite settings** (`Live TV`, `Movies`, and `Series`).
+- Subsequent edits inside the player settings popup apply **only to the active content type** and persist across restarts.
+- Unavailable switches remain visible with a clear localized reason distinguishing **hardware/OS blocks** (`display_hdr_unsupported`, `windows_hdr_disabled`, `engine_unsupported`, missing shader) from **temporary load pauses**.
+
+### Automatic Dual-Engine Fallback
+- **`libmpv` (`gpu-next` + `d3d11`)** is the default engine (~`68 ms` median local channel switch across 50 consecutive switches in test suite).
+- If `libmpv-2.dll` is missing or fails initialization, Reyvu **automatically falls back to `LibVLC 3.0.24`** (`LibVLCSharp 3.10.2`) and safely disables unsupported enhancement controls with a clear explanation.
+
+## Windows 11 Liquid Glass UI & Experience
+
+- **100% Native WPF/XAML (`net10.0-windows`, `win-x64`):** No Electron, WebView, or browser wrapper.
+- **Liquid Glass Chrome:** Custom 48px title bar (`WS_SYSMENU` fixed), switchable **Acrylic / Mica / Solid** backdrop, dynamic page ambient aura, and native WPF **`Viewport3D`** poster showcase.
+- **Single-Window Architecture:** In-window details view, episode selector, source dialog, settings, shortcuts, and Quick Setup overlays — zero popup window clutter.
+- **Adaptive Layout & Player Bar:** Collapsible Material 3 navigation rail (auto-compacts at `≤1150 DIP`), compact **44px** player control bar, scrollable enhancement settings popup with active content-type badge, click-to-point + mouse-wheel volume control, and **true borderless fullscreen** with 3-second inactivity auto-hide.
+- **5 Languages (Live Switcher):** Turkish, English, German, Spanish, and French — auto-detects Windows UI language on first launch and persists in SQLite.
+
+## IPTV Core, Scale & Recovery
+
+- **Sources:** Local & remote **M3U / M3U8** (with automatic `/series/` & `SxxExx` season/episode grouping) and **Xtream Codes** (`live`, `vod`, `series`, episodes) with streaming JSON parsing and gzip/deflate support.
+- **XMLTV EPG:** Local (`.xml`, `.xmltv`, `.gz`, `.xml.gz`) and HTTP(S) feeds with auto-discovery (`x-tvg-url`, `url-tvg`, Xtream `xmltv.php`), background XXE-safe streaming XML parsing, channel-key filtering for 50+ MB guides, Now/Next bars, and 24h schedule panel.
+- **Scale & Search:** Virtualized channel list tested with **50,000 channels** (`~170 ms` load, `~20 ms` Turkish-aware `İ`/`I`/`ı` diacritic-insensitive search) and LRU async logo/poster caching.
+- **Stream Recovery:** Bounded exponential backoff reconnect, **half-open TCP freeze detection**, manual retry button, and clean cancellation on channel switch, pause, or VOD end.
+- **Local Privacy:** Favorites, history, and enhancement preferences are stored locally in SQLite (`%LOCALAPPDATA%\Reyvu\reyvu.db`). Saved sources are encrypted with **Windows DPAPI (`CurrentUser`)** (`source.dat`). Credentials are redacted from status/error messages.
 
 ## Keyboard Shortcuts
 
@@ -46,11 +67,18 @@
 |---|---|
 | `Ctrl+K` or `/` | Focus search (Turkish-aware) |
 | `Space` | Play / Pause |
-| `F` | Toggle true fullscreen |
-| `M` | Mute / Unmute |
-| `←` / `→` | Seek ±10s (VOD) |
+| `F` or Double-click | Toggle true fullscreen |
+| `M` / Mouse Wheel | Mute / Adjust volume ±5% |
+| `←` / `→` | Seek ±10s (Movies / Series) |
 | `↑` / `↓` | Switch live channel (stays in fullscreen) |
-| `Esc` | Close track menu / Exit fullscreen / Stop player / Go Home |
+| `Backspace` | Return to previous live channel |
+| `Esc` | Close popup/modal / Exit fullscreen / Stop player / Go Home |
+
+## Tested Hardware & Transparency
+
+- **Verified on:** Windows 11 Pro (`26300`), `NVIDIA GeForce RTX 3060 12 GB` (driver `32.0.16.2140`), `2560×1440 @ 200 Hz` (HDR enabled, 10 bpc) and `2560×1440 @ 144 Hz` (Windows HDR off, 8 bpc).
+- **Test results (`v1.0.0-rc.2`):** Debug/Release build `0 warnings, 0 errors`, **89/89** xUnit tests, **30-minute `libmpv` soak test `PASS`** (`1800 s`, zero stalls), Stage 6 WPF Smoke **`142/142 PASS`** (`LibMpv`) and **`124/124 PASS`** (`LibVlc` fallback).
+- **Not yet physically tested:** AMD / Intel GPUs, 60/75/120 Hz monitors, SDR-only displays without HDR capability, physical OS `%125/%150` DPI scaling, and third-party live IPTV networks. Full details: [docs/Reyvu-1.0-RC2.md](docs/Reyvu-1.0-RC2.md).
 
 ## Build & Test
 
@@ -66,33 +94,28 @@ dotnet test Reyvu.Tests -c Release
 dotnet build Reyvu -c Release
 
 # Publish self-contained win-x64 package
-dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v0.5
+dotnet publish Reyvu -c Release -r win-x64 --self-contained true -o release\Reyvu-v1.0-RC2
 
-# Build Inno Setup installer (requires Inno Setup 6)
+# Build Inno Setup installer (Inno Setup 6/7)
 iscc installer\Reyvu.iss
 ```
 
-See [docs/ROADMAP-V2-MOBIL.md](docs/ROADMAP-V2-MOBIL.md) for the Android & iOS v2.0 architecture comparison.
+To force the fallback engine during testing, set `$env:REYVU_ENGINE = "libvlc"` before launching `Reyvu.exe`. To pre-enable experimental MEMC during testing before Quick Setup completes, set `$env:REYVU_MOTION = "1"`.
 
-An isolated Debug WPF end-to-end smoke test suite (`Reyvu/Smoke.cs`) runs only when `REYVU_TEST` is set to a temporary directory. See [docs/GELISTIRME.md](docs/GELISTIRME.md) for full instructions.
-
-## Hardware Acceleration
-
-CPU software decoding (`--avcodec-hw=none`) is the default for maximum stability across Windows GPUs. To test experimental hardware decoding:
-
-```powershell
-$env:REYVU_GPU = "1"
-.\Reyvu.exe
-```
+See [docs/ROADMAP-V2-MOBIL.md](docs/ROADMAP-V2-MOBIL.md) for the Android & iOS v2.0 roadmap and [docs/GELISTIRME.md](docs/GELISTIRME.md) for isolated Smoke/Soak test instructions.
 
 ## Disclaimer & Privacy
 
-- Reyvu is a media player only. It does **not** host, provide, or endorse any IPTV streams or third-party playlists.
+- Reyvu is a media player only. It does **not** include, host, sell, or endorse any IPTV subscriptions, streams, or third-party playlists.
 - Users are solely responsible for ensuring they have legal rights to any media sources they add.
 - No telemetry or remote analytics are sent anywhere.
 
 ## License
 
 - **Reyvu** is licensed under the **[GNU General Public License v3.0](LICENSE)**.
-- Third-party components retain their own licenses (see **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**): **libmpv / FFmpeg / libplacebo** (GPL-2.0+ / LGPL-2.1+ via `zhongfly/mpv-winbuild 2026-12-26-b7b815eabe`), **LibVLC / LibVLCSharp** (LGPL-2.1+), **AMD FidelityFX FSR 1.0** (`Shaders/fsr1.glsl`, MIT), **CommunityToolkit.Mvvm** (MIT), and **Microsoft.Data.Sqlite** (MIT; SQLite Public Domain).
-- Local `Demo` artwork files from early UI prototyping are excluded from this public repository and from release packages.
+- Third-party components retain their own licenses — see **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)** for full details, pinned commits, and build flags:
+  - **`libmpv` / `FFmpeg` / `libplacebo`** (`zhongfly/mpv-winbuild 2026-12-26-b7b815eabe`) — GPL-2.0+ / LGPL-2.1+ (no `--enable-nonfree`)
+  - **`LibVLC 3.0.24` / `LibVLCSharp 3.10.2`** — LGPL-2.1+
+  - **AMD FidelityFX FSR 1.0** (`Shaders/fsr1.glsl`) — MIT License
+  - **CommunityToolkit.Mvvm / Microsoft.Data.Sqlite / .NET 10** — MIT License (SQLite: Public Domain)
+- Local `Demo` artwork files from early UI prototyping are excluded from this repository and from release packages.
